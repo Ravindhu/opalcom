@@ -1,27 +1,28 @@
 """Create or update the ERPNext workspace "Promoter Command Center" (idempotent).
 
-  python3 scripts/setup_promoter_dashboard.py --dry-run   # default: print the plan, make NO ERP calls
-  python3 scripts/setup_promoter_dashboard.py --apply     # verify custom fields, create any missing ones, upsert cards, charts and workspace
+  python3 scripts/setup_promoter_dashboard.py --dry-run   # default: print the plan and validate report SQL; NO ERP calls
+  python3 scripts/setup_promoter_dashboard.py --apply     # verify doctypes and custom fields, create missing custom fields,
+                                                          # upsert Query Reports, Number Cards, Dashboard Charts and the Workspace
 
-Apply writes ERPNext metadata only: Custom Field definitions (created only when missing) and the dashboard
-documents. It does not touch sales, stock, prices, POs or bank data. Apply refuses (exit 3) if any required
-doctype is missing on the live ERP.
+Apply writes ERPNext metadata only: Custom Field definitions (created only when missing), Query Report definitions
+(read-only SELECT statements), Number Cards, Dashboard Charts and the Workspace. It does not touch sales, stock,
+prices, POs or bank data. Apply refuses (exit 3) if any required doctype is missing on the live ERP.
 
 Confirmed definitions (owner, 2026-12-18), recorded in context.md section 1:
   Today's Net Orders          Sales Order, docstatus=1, status not in (Cancelled, Closed), transaction_date = Today
-  MSME invoices aged 30-45d   Purchase Invoice, docstatus=1, outstanding_amount > 0, from Micro/Small suppliers
-                              (Supplier.custom_msme_type); Medium is flagged separately for CA review
+  MSME Invoices Aged 30-45 Days  Purchase Invoice, docstatus=1, outstanding > 0, age 30-45 days, Supplier msme type Micro/Small
   Overdue Dispatch SLAs       Sales Order, docstatus=1, per_delivered < 100, delivery_date <= Today
-  Net Margin chart           billed item amount - valuation_rate + allocated channel/RTO costs
-  GST vs ITC chart           Sales Taxes and Charges vs Purchase Taxes and Charges
+  Net margin chart            billed amount - valuation_rate cost (fees and RTO costs NOT yet included; source undefined)
+  GST vs ITC chart            Sales Taxes and Charges (output) vs Purchase Taxes and Charges (ITC), GST accounts only
 
-Frappe v15 assumptions that are NOT verified against the live ERP from this repo are marked UNVERIFIED in the plan.
-Cards or charts that need a join or a computed value are marked NEEDS_SCRIPT and are not built as plain documents yet.
+Every doctype, field and SQL statement here is a Frappe v15 / MariaDB assumption that has NOT been run against the
+live ERP from this repo. The plan marks them UNVERIFIED. CA sign-off (D9) is pending for the GST report.
 """
 from __future__ import annotations
 
 import argparse
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -30,13 +31,14 @@ from erpnext_client import ErpClient, ErpError
 
 WORKSPACE = "Promoter Command Center"
 EXIT_REFUSED = 3
+FORBIDDEN_SQL = re.compile(r"\b(INSERT|UPDATE|DELETE|DROP|ALTER|CREATE|TRUNCATE|GRANT|REPLACE|CALL|SET)\b", re.IGNORECASE)
 
 # Doctypes the plan relies on.
 REQUIRED_DOCTYPES = [
-    "AI Proposed Changes", "Sales Order", "Sales Invoice", "Purchase Invoice", "Supplier", "Item",
+    "AI Proposed Changes", "Sales Order", "Sales Invoice", "Sales Invoice Item", "Purchase Invoice", "Supplier", "Item",
     "Sales Taxes and Charges", "Purchase Taxes and Charges",
-    "Wave Pick List", "Bank OD Drawing Power", "Return Inspection Log", "Number Card", "Dashboard Chart", "Workspace",
-    "Custom Field",
+    "Wave Pick List", "Bank OD Drawing Power", "Return Inspection Log",
+    "Report", "Number Card", "Dashboard Chart", "Workspace", "Custom Field",
 ]
 
 # Custom fields from DATABASE.md. Checked before any dashboard write; created only when missing.
@@ -48,63 +50,115 @@ REQUIRED_CUSTOM_FIELDS = [
     {"dt": "Item", "fieldname": "custom_campaign_deal_lock", "label": "Campaign Deal Lock", "fieldtype": "Check"},
 ]
 
-NUMBER_CARDS = [
+MSME_REPORT = "MSME Invoices Aged 30-45 Days"
+MARGIN_REPORT = "SKU Net Contribution Margin"
+GST_REPORT = "Monthly GST Liability vs ITC"
+
+# Read-only Query Reports. Posting-date age is used; the acceptance-date rule in CLAUDE.md §3A(5) is not modelled yet.
+REPORTS = [
     {
-        "name": "Today's Net Orders", "label": "Today's Net Orders", "document_type": "Sales Order", "function": "Count",
-        "filters": [["Sales Order", "docstatus", "=", 1],
-                    ["Sales Order", "status", "not in", ["Cancelled", "Closed"]],
-                    ["Sales Order", "transaction_date", "=", "Today"]],
-        "status": "UNVERIFIED", "definition": "Submitted Sales Orders dated today, excluding Cancelled and Closed.",
-    },
-    {
-        "name": "Pending AI Approvals", "label": "Pending AI Approvals", "document_type": "AI Proposed Changes", "function": "Count",
-        "filters": [["AI Proposed Changes", "status", "=", "PENDING"]],
-        "status": "UNVERIFIED", "definition": "AI Proposed Changes waiting for the promoter.",
-    },
-    {
-        "name": "MSME Invoices Aged 30-45 Days", "label": "MSME Invoices Aged 30-45 Days", "document_type": "Purchase Invoice",
-        "function": "Count",
-        "filters": [["Purchase Invoice", "docstatus", "=", 1], ["Purchase Invoice", "outstanding_amount", ">", 0]],
-        "age_filter": "posting_date between (today - 45 days) and (today - 30 days); supplier custom_msme_type IN (Micro, Small)",
-        "status": "NEEDS_SCRIPT",
-        "definition": (
-            "Confirmed definition: submitted unpaid Purchase Invoices aged 30-45 days from Micro/Small suppliers. "
-            "A Number Card cannot join Supplier.custom_msme_type or use relative date ranges reliably; needs a server script. "
-            "NOTE: the card title in the earlier plan said '<40 Days Due'; the confirmed rule is the 30-45 day age window."
+        "report_name": MSME_REPORT, "ref_doctype": "Purchase Invoice",
+        "definition": "Unpaid submitted Purchase Invoices aged 30-45 days (by posting_date) from Micro/Small suppliers. CA to confirm age basis.",
+        "sql": (
+            "SELECT p.name AS invoice, p.supplier AS supplier, s.custom_msme_type AS msme_type, "
+            "p.posting_date AS posting_date, DATEDIFF(CURDATE(), p.posting_date) AS age_days, "
+            "p.outstanding_amount AS outstanding_amount "
+            "FROM `tabPurchase Invoice` p "
+            "JOIN `tabSupplier` s ON s.name = p.supplier "
+            "WHERE p.docstatus = 1 AND p.outstanding_amount > 0 AND s.custom_msme_type IN ('Micro', 'Small') "
+            "AND DATEDIFF(CURDATE(), p.posting_date) BETWEEN 30 AND 45 "
+            "ORDER BY age_days DESC"
         ),
     },
     {
-        "name": "Overdue Dispatch SLAs", "label": "Overdue Dispatch SLAs", "document_type": "Sales Order", "function": "Count",
+        "report_name": MARGIN_REPORT, "ref_doctype": "Sales Invoice Item",
+        "definition": (
+            "Last 90 days, submitted Sales Invoices. Gross contribution = billed amount - qty x Item.valuation_rate. "
+            "Allocated marketplace fees and RTO losses are NOT included: no source is defined in the schema yet (owner to decide)."
+        ),
+        "sql": (
+            "SELECT i.item_code AS item_code, SUM(i.base_net_amount) AS billed_amount, "
+            "SUM(i.qty * COALESCE(it.valuation_rate, 0)) AS cogs, "
+            "SUM(i.base_net_amount) - SUM(i.qty * COALESCE(it.valuation_rate, 0)) AS gross_contribution, "
+            "ROUND((SUM(i.base_net_amount) - SUM(i.qty * COALESCE(it.valuation_rate, 0))) "
+            "/ NULLIF(SUM(i.base_net_amount), 0) * 100, 2) AS margin_pct "
+            "FROM `tabSales Invoice Item` i "
+            "JOIN `tabSales Invoice` p ON p.name = i.parent "
+            "JOIN `tabItem` it ON it.name = i.item_code "
+            "WHERE p.docstatus = 1 AND p.posting_date >= DATE_SUB(CURDATE(), INTERVAL 90 DAY) "
+            "GROUP BY i.item_code ORDER BY margin_pct DESC"
+        ),
+    },
+    {
+        "report_name": GST_REPORT, "ref_doctype": "Sales Invoice",
+        "definition": (
+            "Monthly output GST (Sales Taxes and Charges, GST accounts) vs ITC (Purchase Taxes and Charges, GST accounts). "
+            "Input credit eligibility (blocked credits, reversals) is NOT modelled. CA to confirm (D9)."
+        ),
+        "sql": (
+            "SELECT m.month AS month, "
+            "COALESCE(SUM(CASE WHEN m.src = 'output' THEN m.amount END), 0) AS output_gst, "
+            "COALESCE(SUM(CASE WHEN m.src = 'itc' THEN m.amount END), 0) AS itc_available "
+            "FROM ("
+            "SELECT CONCAT(YEAR(p.posting_date), '-', LPAD(MONTH(p.posting_date), 2, '0')) AS month, "
+            "t.tax_amount AS amount, 'output' AS src "
+            "FROM `tabSales Taxes and Charges` t JOIN `tabSales Invoice` p ON p.name = t.parent "
+            "WHERE p.docstatus = 1 AND t.parenttype = 'Sales Invoice' AND LOCATE('GST', t.account_head) > 0 "
+            "UNION ALL "
+            "SELECT CONCAT(YEAR(p.posting_date), '-', LPAD(MONTH(p.posting_date), 2, '0')) AS month, "
+            "t.tax_amount AS amount, 'itc' AS src "
+            "FROM `tabPurchase Taxes and Charges` t JOIN `tabPurchase Invoice` p ON p.name = t.parent "
+            "WHERE p.docstatus = 1 AND t.parenttype = 'Purchase Invoice' AND LOCATE('GST', t.account_head) > 0"
+            ") m GROUP BY m.month ORDER BY m.month"
+        ),
+    },
+]
+
+NUMBER_CARDS = [
+    {
+        "name": "Today's Net Orders", "label": "Today's Net Orders", "type": "Document Type",
+        "document_type": "Sales Order", "function": "Count",
+        "filters": [["Sales Order", "docstatus", "=", 1],
+                    ["Sales Order", "status", "not in", ["Cancelled", "Closed"]],
+                    ["Sales Order", "transaction_date", "=", "Today"]],
+        "definition": "Submitted Sales Orders dated today, excluding Cancelled and Closed.",
+    },
+    {
+        "name": "Pending AI Approvals", "label": "Pending AI Approvals", "type": "Document Type",
+        "document_type": "AI Proposed Changes", "function": "Count",
+        "filters": [["AI Proposed Changes", "status", "=", "PENDING"]],
+        "definition": "AI Proposed Changes waiting for the promoter.",
+    },
+    {
+        "name": MSME_REPORT, "label": MSME_REPORT, "type": "Report",
+        "report_name": MSME_REPORT, "function": "Count", "report_field": "invoice",
+        "definition": "Row count of the MSME aged-invoice report.",
+    },
+    {
+        "name": "Overdue Dispatch SLAs", "label": "Overdue Dispatch SLAs", "type": "Document Type",
+        "document_type": "Sales Order", "function": "Count",
         "filters": [["Sales Order", "docstatus", "=", 1], ["Sales Order", "per_delivered", "<", 100],
                     ["Sales Order", "delivery_date", "<=", "Today"]],
-        "status": "UNVERIFIED", "definition": "Submitted Sales Orders not fully delivered on or before today.",
+        "definition": "Submitted Sales Orders not fully delivered on or before today.",
     },
 ]
 
 CHARTS = [
     {
-        "name": "Channel-Wise Daily Sales (last 30 days)", "chart_type": "Sum", "document_type": "Sales Invoice",
-        "based_on": "posting_date", "value_field": "grand_total", "group_by": "custom_channel", "timespan": "Last Month", "type": "Line",
-        "status": "UNVERIFIED",
-        "definition": "Daily sales split by channel. Depends on Sales Order.custom_channel; carry it to Sales Invoice in the build.",
+        "name": "Channel-Wise Daily Sales (last 30 days)", "chart_type": "Sum", "type": "Line",
+        "document_type": "Sales Invoice", "based_on": "posting_date", "value_field": "grand_total",
+        "group_by": "custom_channel", "timespan": "Last Month",
+        "definition": "Daily sales split by channel. Depends on Sales Order.custom_channel carried to Sales Invoice in the build.",
     },
     {
-        "name": "Top & Bottom SKUs by Net Margin", "chart_type": "Custom", "document_type": "Sales Invoice Item",
-        "based_on": "transaction_date", "value_field": None, "group_by": "item_code", "timespan": "Last Quarter", "type": "Bar",
-        "status": "NEEDS_SCRIPT",
-        "definition": (
-            "Confirmed definition: billed item amount - Item.valuation_rate + allocated channel/RTO costs. "
-            "A computed value; needs a Script Report source. Not built as a plain chart."
-        ),
+        "name": MARGIN_REPORT, "chart_type": "Report", "type": "Bar", "report_name": MARGIN_REPORT,
+        "x_field": "item_code", "y_fields": ["margin_pct"],
+        "definition": "SKU net contribution margin from the Query Report. Fees and RTO costs not yet included.",
     },
     {
-        "name": "Monthly GST Liability vs ITC Available", "chart_type": "Sum", "document_type": "Sales Taxes and Charges",
-        "based_on": "posting_date", "value_field": "tax_amount", "group_by": None, "timespan": "Last Year", "type": "Bar",
-        "status": "NEEDS_SCRIPT",
-        "definition": (
-            "Confirmed basis: Sales Taxes and Charges (liability) vs Purchase Taxes and Charges (ITC). "
-            "Two series from two doctypes; a Dashboard Chart uses one document type, so needs a script report. CA to confirm (D9)."
-        ),
+        "name": GST_REPORT, "chart_type": "Report", "type": "Bar", "report_name": GST_REPORT,
+        "x_field": "month", "y_fields": ["output_gst", "itc_available"],
+        "definition": "Monthly output GST vs ITC from the Query Report. CA to confirm (D9).",
     },
 ]
 
@@ -121,49 +175,58 @@ def custom_field_name(cf: dict) -> str:
     return f"{cf['dt']}-{cf['fieldname']}"
 
 
+def validate_report_sql(sql: str) -> list[str]:
+    """Local safety check: read-only SELECT, one statement, no write keywords. Does not execute SQL."""
+    issues = []
+    text = sql.strip()
+    if not text.upper().startswith("SELECT"):
+        issues.append("report SQL must start with SELECT")
+    if ";" in text:
+        issues.append("report SQL must be a single statement (no ';')")
+    match = FORBIDDEN_SQL.search(text)
+    if match:
+        issues.append(f"report SQL contains forbidden keyword {match.group(0).upper()}")
+    return issues
+
+
 def build_plan() -> dict:
-    """Plain documents only. NEEDS_SCRIPT cards and charts are listed in the plan but not saved or placed on the workspace."""
     docs: list[dict] = []
-    cards = [c for c in NUMBER_CARDS if c["status"] != "NEEDS_SCRIPT"]
-    charts = [c for c in CHARTS if c["status"] != "NEEDS_SCRIPT"]
+    for rep in REPORTS:
+        docs.append({"doctype": "Report", "name": rep["report_name"], "definition": rep["definition"],
+                     "status": "UNVERIFIED", "sql_issues": validate_report_sql(rep["sql"]),
+                     "body": {"doctype": "Report", "name": rep["report_name"], "report_name": rep["report_name"],
+                              "ref_doctype": rep["ref_doctype"],
+                              "report_type": "Query Report", "is_standard": "No", "module": "Accounts",
+                              "query": rep["sql"], "disabled": 0}})
     for card in NUMBER_CARDS:
-        if card["status"] == "NEEDS_SCRIPT":
-            docs.append({"doctype": "Number Card", "name": card["name"], "body": None,
-                         "definition": card["definition"], "status": card["status"]})
-            continue
-        body = {
-            "doctype": "Number Card", "name": card["name"], "label": card["label"], "type": "Document Type",
-            "document_type": card["document_type"], "function": card["function"],
-            "filters_json": json.dumps(card["filters"]), "is_public": 1,
-        }
+        body = {"doctype": "Number Card", "name": card["name"], "label": card["label"], "type": card["type"],
+                "function": card["function"], "is_public": 1}
+        if card["type"] == "Report":
+            body.update({"report_name": card["report_name"], "report_field": card["report_field"]})
+        else:
+            body.update({"document_type": card["document_type"], "filters_json": json.dumps(card["filters"])})
         docs.append({"doctype": "Number Card", "name": card["name"], "body": body,
-                     "definition": card["definition"], "status": card["status"],
-                     **({"age_filter": card["age_filter"]} if "age_filter" in card else {})})
+                     "definition": card["definition"], "status": "UNVERIFIED"})
     for chart in CHARTS:
-        if chart["status"] == "NEEDS_SCRIPT":
-            docs.append({"doctype": "Dashboard Chart", "name": chart["name"], "body": None,
-                         "definition": chart["definition"], "status": chart["status"]})
-            continue
-        body = {
-            "doctype": "Dashboard Chart", "name": chart["name"], "chart_name": chart["name"],
-            "chart_type": chart["chart_type"], "document_type": chart["document_type"], "based_on": chart["based_on"],
-            "timespan": chart["timespan"], "type": chart["type"], "is_public": 1,
-        }
-        if chart["value_field"]:
-            body["value_based_on"] = chart["value_field"]
-        if chart["group_by"]:
-            body["group_by_based_on"] = chart["group_by"]
+        body = {"doctype": "Dashboard Chart", "name": chart["name"], "chart_name": chart["name"],
+                "chart_type": chart["chart_type"], "type": chart["type"], "is_public": 1, "timespan": chart.get("timespan", "Last Year")}
+        if chart["chart_type"] == "Report":
+            body.update({"report_name": chart["report_name"], "x_field": chart["x_field"],
+                         "y_axis": [{"y_field": f} for f in chart["y_fields"]]})
+        else:
+            body.update({"document_type": chart["document_type"], "based_on": chart["based_on"],
+                         "value_based_on": chart["value_field"], "group_by_based_on": chart["group_by"]})
         docs.append({"doctype": "Dashboard Chart", "name": chart["name"], "body": body,
-                     "definition": chart["definition"], "status": chart["status"]})
-    content = [{"type": "number_card", "data": {"number_card_name": c["name"]}} for c in cards]
-    content += [{"type": "chart", "data": {"chart_name": c["name"], "col": 12}} for c in charts]
+                     "definition": chart["definition"], "status": "UNVERIFIED"})
+    content = [{"type": "number_card", "data": {"number_card_name": c["name"]}} for c in NUMBER_CARDS]
+    content += [{"type": "chart", "data": {"chart_name": c["name"], "col": 12}} for c in CHARTS]
     content += [{"type": "shortcut", "data": {"shortcut_name": s["label"], "col": 3}} for s in SHORTCUTS]
     docs.append({"doctype": "Workspace", "name": WORKSPACE, "body": {
         "doctype": "Workspace", "name": WORKSPACE, "label": WORKSPACE, "title": WORKSPACE, "public": 1,
         "content": json.dumps(content),
         "shortcuts": [{"label": s["label"], "type": s["type"], "link_to": s["link_to"]} for s in SHORTCUTS],
-        "number_cards": [{"number_card_name": c["name"], "label": c["label"]} for c in cards],
-        "charts": [{"chart_name": c["name"], "label": c["name"]} for c in charts],
+        "number_cards": [{"number_card_name": c["name"], "label": c["label"]} for c in NUMBER_CARDS],
+        "charts": [{"chart_name": c["name"], "label": c["name"]} for c in CHARTS],
     }, "definition": "Workspace layout.", "status": "UNVERIFIED"})
     custom_fields = [
         {"name": custom_field_name(cf), "action": "check_or_create", "body": {
@@ -192,6 +255,8 @@ def ensure_custom_fields(plan: dict, client: ErpClient) -> list[dict]:
 
 
 def apply_plan(plan: dict, client: ErpClient) -> dict:
+    if any(d["sql_issues"] for d in plan["docs"] if d["doctype"] == "Report"):
+        return {"status": "REFUSED", "reason": "report SQL failed the local safety check", "exit_code": EXIT_REFUSED}
     existence = verify_doctypes(client)
     missing = [dt for dt, ok in existence.items() if not ok]
     if missing:
@@ -199,18 +264,16 @@ def apply_plan(plan: dict, client: ErpClient) -> dict:
     field_report = ensure_custom_fields(plan, client)
     saved = []
     for doc in plan["docs"]:
-        if doc["body"] is None:
-            continue  # NEEDS_SCRIPT: not built yet
         result = client.save_doc(doc["doctype"], doc["body"])
-        saved.append({"doctype": doc["doctype"], "name": result.get("name", doc["name"]), "status": doc["status"]})
+        saved.append({"doctype": doc["doctype"], "name": result.get("name", doc["name"])})
     return {"status": "APPLIED", "custom_fields": field_report, "saved": saved, "doctypes_verified": existence}
 
 
 def run(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(description="Create or update the Promoter Command Center workspace in ERPNext.")
     mode = parser.add_mutually_exclusive_group()
-    mode.add_argument("--dry-run", action="store_true", help="Print the plan; make no ERP calls (default).")
-    mode.add_argument("--apply", action="store_true", help="Verify custom fields and upsert the cards, charts and workspace.")
+    mode.add_argument("--dry-run", action="store_true", help="Print the plan and validate report SQL; make no ERP calls (default).")
+    mode.add_argument("--apply", action="store_true", help="Verify doctypes and fields, then upsert reports, cards, charts and workspace.")
     parser.add_argument("--plan-out", type=Path, default=DEFAULT_STAGING_DIR / "dashboard_plan.json")
     args = parser.parse_args(argv)
     load_env(REPO_ROOT / ".env")
@@ -221,10 +284,10 @@ def run(argv: list[str]) -> int:
     if not args.apply:
         summary = {
             "mode": "dry-run", "erp_calls": 0, "plan_written_to": str(args.plan_out),
+            "reports": [{"name": d["name"], "sql_issues": d["sql_issues"]} for d in plan["docs"] if d["doctype"] == "Report"],
             "custom_fields_to_check_or_create": [c["name"] for c in plan["custom_fields"]],
             "docs": [{"doctype": d["doctype"], "name": d["name"], "status": d["status"]} for d in plan["docs"]],
-            "needs_script": [d["name"] for d in plan["docs"] if d["status"] == "NEEDS_SCRIPT"],
-            "unverified_note": "Doctype and field names are Frappe v15 assumptions until checked on the live ERP.",
+            "unverified_note": "Doctype, field, report and SQL assumptions are not run against the live ERP.",
         }
         print(json.dumps(summary, indent=2, ensure_ascii=False))
         return 0

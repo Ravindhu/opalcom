@@ -12,10 +12,11 @@
 * **D9 (CA Tax Sign-Off):** `[PENDING CA SIGN-OFF]` — Tax rates, turnover thresholds, E-Way Bill limits, and retention schedules below are structural defaults awaiting Chartered Accountant confirmation.
 * **Dashboard, Media & Export Rules (CONFIRMED 2026-12-18, owner):**
   * **Today's Net Orders:** Sales Order, `docstatus = 1`, `status` not in (`Cancelled`, `Closed`), `transaction_date = Today`.
-  * **MSME invoices aged 30–45 days:** Purchase Invoice, `docstatus = 1`, `outstanding_amount > 0`, supplier `custom_msme_type` in (`Micro`, `Small`). `Medium` is flagged separately for CA review. This card needs a server script (supplier join); it is not a plain Number Card yet.
+  * **MSME Invoices Aged 30–45 Days (Query Report):** Purchase Invoice, `docstatus = 1`, `outstanding_amount > 0`, age 30–45 days, supplier `custom_msme_type` in (`Micro`, `Small`). `Medium` is flagged separately for CA review. Age is measured from posting date; the acceptance-date rule (CLAUDE.md §3A(5)) is not modelled yet.
   * **Overdue Dispatch SLAs:** Sales Order, `docstatus = 1`, `per_delivered < 100`, `delivery_date <= Today`.
-  * **Net Margin chart:** billed item amount − `valuation_rate` + allocated channel/RTO costs. Needs a script report.
-  * **GST vs ITC chart:** `Sales Taxes and Charges` (liability) vs `Purchase Taxes and Charges` (ITC). Needs a script report; CA to confirm (D9).
+  * **SKU Net Contribution Margin (Query Report, last 90 days):** billed amount − qty × `Item.valuation_rate`. Allocated marketplace fees and RTO losses are **not yet included**; their source is undefined (owner decision pending).
+  * **Monthly GST Liability vs ITC (Query Report):** `Sales Taxes and Charges` (output GST, GST accounts) vs `Purchase Taxes and Charges` (ITC, GST accounts). Input-credit eligibility is not modelled. CA to confirm (D9).
+  * **Report SQL:** read-only `SELECT` statements, checked locally for write keywords. Not yet run against the live ERP.
   * **Custom fields:** `setup_promoter_dashboard.py --apply` checks `Sales Order.custom_channel`, `Supplier.custom_msme_type`, `Supplier.custom_udyam_no` and `Item.custom_campaign_deal_lock`, and creates any that are missing.
   * **Web image (WebP):** 1200×1200 px, under 250 KB.
   * **Flipkart image (JPEG):** 1500×1500 px, under 5 MB.
@@ -87,9 +88,10 @@
 * **ERPNext Production URL:** `https://erp.[REPLACE_STORE_DOMAIN]`
 * **ERPNext Staging Sandbox URL:** `https://staging.[REPLACE_STORE_DOMAIN]`
 * **MinIO Endpoint & Buckets:** `https://media.[REPLACE_STORE_DOMAIN]`
-  * `sku-media/` (Public CDN-cached product images)
-  * `returns-evidence/` (Unpacking videos & weight photos for Safe-T/SPF/weight disputes)
-  * `compliance-vault/` (GST certificates, Trademark `TM-A`/`R`, Brand Auth Letters, supplier GST invoices, LMPC packaging proofs)
+  * Single bucket: `opalcom-media` (matches `scripts/media_pipeline.py`)
+  * `opalcom-media/skus/` (Public CDN-cached product images)
+  * `opalcom-media/returns/` (Unpacking videos & weight photos for Safe-T/SPF/weight disputes)
+  * `opalcom-media/compliance-vault/` (GST certificates, Trademark `TM-A`/`R`, Brand Auth Letters, supplier GST invoices, LMPC packaging proofs)
 * **Warehouses & Bin Layout in ERPNext:**
   * `Main Warehouse - TN` (`RACK-A1` through `RACK-D4`)
   * `Amazon FBA - [States]`

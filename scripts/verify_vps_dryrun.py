@@ -313,6 +313,46 @@ def check_new_modules() -> None:
                "" if ok else f"exit {code}; {err.strip()[:200]}")
 
 
+REQUIRED_REPORTS = [
+    "MSME Invoices Aged 30-45 Days", "SKU Net Contribution Margin", "Monthly GST Liability vs ITC",
+]
+
+
+def check_dashboard_reports() -> None:
+    """The three Query Reports must plan in dry-run, be read-only SELECTs, and be placed on the workspace."""
+    import tempfile
+
+    with tempfile.TemporaryDirectory(prefix="opalcom-dash-") as tmp:
+        plan_path = Path(tmp) / "plan.json"
+        code, out, err = run_cmd([str(SCRIPTS / "setup_promoter_dashboard.py"), "--dry-run", "--plan-out", str(plan_path)])
+        summary = parse_json(out) or {}
+        if code != 0 or summary.get("erp_calls") != 0:
+            record("FAIL", "dashboard reports: dry-run plan", f"exit {code}; {err.strip()[:200]}")
+            return
+        plan = json.loads(plan_path.read_text(encoding="utf-8"))
+
+    reports = {d["name"]: d for d in plan["docs"] if d["doctype"] == "Report"}
+    for name in REQUIRED_REPORTS:
+        doc = reports.get(name)
+        if doc is None:
+            record("FAIL", f"dashboard report planned: {name}", "missing from plan")
+            continue
+        body = doc["body"] or {}
+        sql = (body.get("query") or "").strip()
+        read_only = sql.upper().startswith("SELECT") and ";" not in sql
+        forbidden = any(w in sql.upper().split() for w in ("INSERT", "UPDATE", "DELETE", "DROP", "ALTER", "TRUNCATE"))
+        ok = body.get("report_type") == "Query Report" and read_only and not forbidden and not doc["sql_issues"]
+        record("PASS" if ok else "FAIL", f"dashboard report read-only: {name}", "" if ok else f"issues {doc['sql_issues']}")
+
+    ws = next((d["body"] for d in plan["docs"] if d["doctype"] == "Workspace"), {})
+    placed = {c.get("number_card_name") for c in ws.get("number_cards", [])} | {c.get("chart_name") for c in ws.get("charts", [])}
+    missing = [n for n in REQUIRED_REPORTS if n not in placed]
+    if missing:
+        record("FAIL", "dashboard reports placed on workspace", f"not placed: {missing}")
+    else:
+        record("PASS", "dashboard reports placed on workspace", f"{len(REQUIRED_REPORTS)} report(s)")
+
+
 def check_dry_runs() -> list[Path]:
     """Run each script and run_engine on fixtures. Return the PENDING files they wrote."""
     jobs = [
@@ -401,6 +441,7 @@ def main(argv: list[str] | None = None) -> int:
     check_compose()
     check_usage_logger()
     check_new_modules()
+    check_dashboard_reports()
     check_inspect_fixtures()
     pending = check_dry_runs()
     pending += check_full_cycle()

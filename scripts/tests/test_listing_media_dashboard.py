@@ -227,19 +227,35 @@ class DashboardTests(unittest.TestCase):
         self.assertEqual(actions[plan["custom_fields"][0]["name"]], "present")
         self.assertEqual(sum(1 for dt, _ in fake.saved if dt == "Custom Field"), 3)
 
-    def test_apply_upserts_buildable_docs_only(self):
+    def test_apply_saves_reports_cards_charts_and_workspace(self):
         fake = FakeErp(existing_doctypes=dash.REQUIRED_DOCTYPES)
         result = dash.apply_plan(dash.build_plan(), fake)
         self.assertEqual(result["status"], "APPLIED")
         dashboard_saves = [dt for dt, _ in fake.saved if dt != "Custom Field"]
-        # 3 buildable number cards + 1 buildable chart + 1 workspace; NEEDS_SCRIPT items are not saved
-        self.assertEqual(len(dashboard_saves), 5)
+        # 3 Query Reports + 4 Number Cards + 3 Dashboard Charts + 1 Workspace
+        self.assertEqual(len(dashboard_saves), 11)
+        self.assertEqual(dashboard_saves.count("Report"), 3)
 
-    def test_needs_script_items_are_not_on_workspace(self):
+    def test_reports_are_placed_on_workspace(self):
         ws = next(d for d in dash.build_plan()["docs"] if d["doctype"] == "Workspace")["body"]
-        names = [c["number_card_name"] for c in ws["number_cards"]]
-        self.assertNotIn("MSME Invoices Aged 30-45 Days", names)
-        self.assertEqual([c["chart_name"] for c in ws["charts"]], ["Channel-Wise Daily Sales (last 30 days)"])
+        self.assertIn(dash.MSME_REPORT, [c["number_card_name"] for c in ws["number_cards"]])
+        self.assertEqual([c["chart_name"] for c in ws["charts"]][1:], [dash.MARGIN_REPORT, dash.GST_REPORT])
+
+    def test_report_sql_passes_safety_check(self):
+        for rep in dash.REPORTS:
+            self.assertEqual(dash.validate_report_sql(rep["sql"]), [], rep["report_name"])
+
+    def test_report_sql_safety_rejects_writes_and_multiple_statements(self):
+        self.assertTrue(dash.validate_report_sql("DELETE FROM `tabSupplier`"))
+        self.assertTrue(dash.validate_report_sql("SELECT 1; DROP TABLE x"))
+        self.assertTrue(dash.validate_report_sql("SELECT name FROM tabItem WHERE 1=1 UPDATE x"))
+
+    def test_apply_refuses_when_report_sql_is_unsafe(self):
+        plan = dash.build_plan()
+        plan["docs"][0]["sql_issues"] = ["report SQL must start with SELECT"]
+        fake = FakeErp(existing_doctypes=dash.REQUIRED_DOCTYPES)
+        self.assertEqual(dash.apply_plan(plan, fake)["status"], "REFUSED")
+        self.assertEqual(fake.saved, [])
 
     def test_client_refuses_placeholder_credentials(self):
         with self.assertRaises(ErpError):
