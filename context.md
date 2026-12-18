@@ -5,8 +5,8 @@
 ---
 
 ## 1. Build Gate & Decision Log (Pre-Phase 2 Sign-Off)
-* **D1 (MVP Scope Cut — 5 Core Revenue & Compliance Modules First):** `[CONFIRMED / ADJUSTED: Core Order & Multi-Channel Inventory Sync, Barcode Wave-Picking & Packaging BOM, Multi-State GST & Settlement Reconciliation, Margin/Price & Deal-Lock Guard, Daily CEO Digest & AI Cost Governor]`
-* **D4 (Flipkart API Access Status):** `[REPLACE: Self-Seller API Registered on Seller APIs Developer Admin Portal (App ID & Secret active) / Bulk XLSX Fallback Only]`
+* **D1 (MVP Scope — 6 Modules, CONFIRMED 2026-12-18):** (1) Multi-Channel Order & Inventory Sync (Amazon SP-API, Flipkart XLSX, Meesho CSV, Own Webstore); (2) Barcode Wave-Picking, Scan-Pack & Packaging BOM; (3) Multi-State GST, Settlement Reco & Section 52 TCS / 194-O Ledger; (4) TDS 194C/194J Monthly Challan Guard & MSME Section 43B(h) Payment Priority; (5) Margin Floor, Price & Campaign Deal Lock Guard; (6) Daily 8:00 AM CEO Digest & AI Cost Governor.
+* **D4 (Flipkart Ingestion — CONFIRMED 2026-12-18):** XLSX/CSV fallback for MVP (`scripts/sync_flipkart_csv.py`). Live Flipkart Seller API (`sync_flipkart.py`) deferred to Phase 2.
 * **D6 (Current Anthropic Model Lineup):** Updated to `claude-haiku-5-5`, `claude-sonnet-5-5`, and `claude-opus-5-5` (see Section 4).
 * **D8 (Approval Gate Policy):** Resolved — all automated price adjustments (`±2%`) and restock POs (`< ₹15,000`) create **`PENDING` draft records** in `AI Proposed Changes` for 1-click promoter approval; zero silent live mutations.
 * **D9 (CA Tax Sign-Off):** `[PENDING CA SIGN-OFF]` — Tax rates, turnover thresholds, E-Way Bill limits, and retention schedules below are structural defaults awaiting Chartered Accountant confirmation.

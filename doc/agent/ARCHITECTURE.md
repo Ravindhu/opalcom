@@ -74,7 +74,9 @@
 | :--- | :--- | :--- |
 | ERPNext (prod, staging) | Accounting, inventory, GST, approvals, UI | Frappe sites |
 | `ai_cost_governor.py` | Chooses model, tracks spend, enforces daily cap | Python module; called by every AI job |
-| Sync scripts (`sync_flipkart.py`, `sync_meesho_csv.py`, Amazon SP-API job) | Pull or import orders, settlements and fees | Scheduled jobs (Frappe scheduler or cron) |
+| Import scripts (`sync_flipkart_csv.py`, `sync_meesho_csv.py`; shared `channel_ingest.py`) | Validate marketplace exports and write `ORDER_IMPORT` PENDING proposals | Run on demand, or by scheduled job; dry-run only in MVP |
+| Live Flipkart API sync (`sync_flipkart.py`), Amazon SP-API job | Pull orders, settlements and fees directly | Phase 2 (Flipkart, D4); Amazon per PRD §3.1 |
+| TDS and MSME guard (`tds_msme_guard.py`) | Monthly 194C/194J challan schedule and MSME 43B(h) AP ordering; writes `TDS_CHALLAN` and `AP_BATCH` PENDING proposals | Run weekly and before the 3rd; dry-run only in MVP |
 | `courier_webhook.py`, `retention_qr_webhook.py`, COD webhook handler | Receive external events, verify signature, write to ERPNext via approval rules | Frappe whitelisted endpoints |
 | `wave_picker.py`, `cycle_count_generator.py`, `image_formatter.py` | Warehouse and catalog preparation | Scripts; output in `data/staging_approvals/` |
 | `margin_simulator.py` | Fee, slab, RTO and coupon simulation | Library + CLI |

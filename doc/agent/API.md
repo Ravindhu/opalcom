@@ -147,7 +147,14 @@ For each integration: purpose, authentication, operations used, and failure hand
 - **Auth:** application ID and secret, access token refreshed per Flipkart's documentation.
 - **Operations:** order list and details, shipment updates, settlement report pulls.
 - **Rate limits:** per-endpoint; honour `429`.
-- **Decision D4:** confirm the seller account has API access before building `sync_flipkart.py`.
+- **Decision D4 (resolved):** MVP uses the XLSX/CSV fallback (`scripts/sync_flipkart_csv.py`, §4.2a). The live Seller API is deferred to Phase 2 and is built only after the seller account's API access is confirmed.
+
+### 4.2a Flipkart — XLSX/CSV import (MVP)
+
+- **Purpose:** orders and settlement data from the Flipkart Seller Hub export.
+- **Method:** the owner exports the order file and drops it in `data/imports/flipkart/`. `sync_flipkart_csv.py` validates the columns, normalises the rows and writes an `ORDER_IMPORT` `PENDING` proposal.
+- **Mapping:** `scripts/config/channel_mappings.json` → `flipkart`. Provisional until verified against a real export (`verified: false`).
+- **Idempotency:** `(channel_order_id, sku)`; conflicting duplicates are exceptions.
 
 ### 4.3 Meesho — CSV ingestion
 
@@ -281,8 +288,8 @@ Names only. Values live in `/etc/ecommerce-brain/.env` (mode `600`), never in th
 | `AMAZON_SPAPI_AWS_SECRET_KEY` | Amazon client | |
 | `AMAZON_SPAPI_ROLE_ARN` | Amazon client | |
 | `AMAZON_MARKETPLACE_ID` | Amazon client | India marketplace ID |
-| `FLIPKART_APP_ID` | Flipkart client | Pending D4 |
-| `FLIPKART_APP_SECRET` | Flipkart client | Pending D4 |
+| `FLIPKART_APP_ID` | Flipkart client | Phase 2 only (D4). Not needed for MVP |
+| `FLIPKART_APP_SECRET` | Flipkart client | Phase 2 only (D4). Not needed for MVP |
 | `RAZORPAY_KEY_ID` / `RAZORPAY_KEY_SECRET` | Payment client | If Razorpay is chosen |
 | `RAZORPAY_WEBHOOK_SECRET` | Webhook verifier | |
 | `CASHFREE_CLIENT_ID` / `CASHFREE_CLIENT_SECRET` | Payment client | If Cashfree is chosen |
@@ -315,6 +322,6 @@ Names only. Values live in `/etc/ecommerce-brain/.env` (mode `600`), never in th
 ## 11. Open Items
 
 - Confirm each provider's exact webhook verification scheme (§3.3, §5).
-- Confirm Flipkart API access (D4).
+- Verify the Flipkart and Meesho column mappings against real exports, then set `verified: true` (`scripts/config/channel_mappings.json`).
 - Confirm WhatsApp template approval timeline with Meta before COD flow go-live.
 

@@ -1,0 +1,7 @@
+invoice_no,supplier,msme_type,invoice_date,taxable_amount,gross_amount,tds_section,payee_type,paid_date
+INV-101,Fake Packaging Co,Micro,2026-11-05,10000.00,11800.00,NONE,OTHER,
+INV-102,Sample Logistics LLP,Small,2026-11-20,20000.00,23600.00,194C,OTHER,
+INV-103,Sample Designer,Non-MSME,2026-12-01,15000.00,15000.00,194J,OTHER,
+INV-104,Test Helper Ramu,Non-MSME,2026-11-10,8000.00,8000.00,194C,INDIVIDUAL_HUF,2026-12-02
+INV-105,Sample Box Supplier,Medium,2026-10-01,30000.00,35400.00,NONE,OTHER,
+INV-106,Fake Label Works,Micro,2026-10-15,5000.00,5900.00,NONE,OTHER,2026-12-01

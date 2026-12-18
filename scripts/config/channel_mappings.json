@@ -1,0 +1,33 @@
+{
+  "_notes": "Column names are provisional. Verify each against a real export and set verified to true. Never guess a column from another channel.",
+  "meesho": {
+    "verified": false,
+    "required": {
+      "channel_order_id": "Order ID",
+      "sku": "SKU",
+      "quantity": "Quantity",
+      "order_date": "Order Date",
+      "amount": "Selling Price"
+    },
+    "optional": {
+      "status": "Order Status",
+      "state": "Ship To State",
+      "pincode": "Pincode"
+    }
+  },
+  "flipkart": {
+    "verified": false,
+    "required": {
+      "channel_order_id": "Order ID",
+      "sku": "SKU",
+      "quantity": "Quantity",
+      "order_date": "Order Date",
+      "amount": "Invoice Value"
+    },
+    "optional": {
+      "status": "Order Status",
+      "state": "Shipping State",
+      "pincode": "Shipping Pincode"
+    }
+  }
+}

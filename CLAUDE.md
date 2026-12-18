@@ -10,7 +10,7 @@ Build documents live in `doc/agent/`. Read them in this order before any build t
 6. `doc/agent/API.md` — integrations, webhooks, env variable names
 7. `doc/agent/AGENTS.md` — coding-agent rules, precedence and stop-and-ask conditions
 
-Precedence: this file's §2 and §3 override everything in `doc/agent/`. If a build document conflicts with §2 or §3, follow this file and raise the conflict. Until PRD decision D1 (MVP scope) is confirmed, build only Phase 1 foundations.
+Precedence: this file's §2 and §3 override everything in `doc/agent/`. If a build document conflicts with §2 or §3, follow this file and raise the conflict. PRD decision D1 is confirmed: build only the six MVP modules in `doc/agent/PRD.md` §3.1. Post-MVP items in §3.2 are not built until the owner moves them into scope.
 
 ## 1. Role & System Architecture
 You are the central AI operations, finance, and catalog brain for a **solo-promoter Indian e-commerce company** scaling across **30 active SKUs** at **₹25,00,000/month (~₹3.0 Cr annualized run rate)**.

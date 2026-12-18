@@ -1,12 +1,12 @@
 # doc/agent — Build Documents
 
-These documents are the source of truth for building the Opalcom AI operations brain. Draft v2, updated 2026-12-18 to reflect the revised `context.md` (§1 Build Gate) and `CLAUDE.md`.
+These documents are the source of truth for building the Opalcom AI operations brain. Draft v3, updated 2026-12-18 to reflect the confirmed decisions in `context.md` §1 and the MVP build in `scripts/` and `skills/`.
 
 ## Read Order
 
 | # | File | Purpose | Status |
 | :-- | :--- | :--- | :--- |
-| 1 | `PRD.md` | What we are building, the five MVP modules, requirements, decisions | Draft v2 — D1, D4, D7, D9 pending |
+| 1 | `PRD.md` | What we are building, the six MVP modules, requirements, decisions | Draft v3 — D7, D9 pending |
 | 2 | `DESIGN.md` | Visual and UX rules for operator screens and digests | Draft v1 |
 | 3 | `ARCHITECTURE.md` | Stack, components, data flow, deployment | Draft v1 |
 | 4 | `DATABASE.md` | ERPNext DocTypes, custom fields, constraints | Draft v1 |
@@ -18,23 +18,41 @@ These documents are the source of truth for building the Opalcom AI operations b
 
 | ID | Topic | Status |
 | :-- | :--- | :--- |
-| D1 | MVP scope (five modules) | Pending owner confirmation |
-| D4 | Flipkart API vs XLSX fallback | Pending owner |
-| D6 | Anthropic model lineup | **Resolved** — 5.5 family |
+| D1 | MVP scope: six modules | **Confirmed** (owner, 2026-12-18) |
+| D4 | Flipkart: XLSX fallback for MVP, live API in Phase 2 | **Confirmed** (owner, 2026-12-18) |
+| D6 | Anthropic model lineup (5.5 family) | **Resolved** |
+| D8 | Approval gate: `PENDING` only | **Resolved** |
 | D7 | Legal entity and `[REPLACE_…]` placeholders | Pending owner |
-| D8 | Approval gate for auto-staged changes | **Resolved** — `PENDING` only |
-| D9 | CA sign-off on tax rates and retention | Pending CA |
+| D9 | CA sign-off on tax rates, due dates, TDS base, 43B(h) scope, retention | Pending CA |
 | D2, D3, D5, D10 | Storefront, Meesho method, deploy path, Safe Pause | Open |
 
-## Before Building Anything
+## MVP Build (what exists now)
 
-1. Owner confirms D1 (the five modules) and decides whether 194C/194J TDS and MSME 43B(h) move into MVP. Both have compliance deadlines; see `PRD.md` §3.2.
-2. Owner chooses D4 and fills the remaining placeholders in `context.md` (D7).
-3. Build Phase 1 foundations only until D1 is confirmed (`Opalcom-implementation-plan-v12.md` §4, Phase 1).
+| Path | Purpose |
+| :--- | :--- |
+| `scripts/common.py` | Shared money parsing, IST time, `PENDING` proposal writer. Live mode raises |
+| `scripts/channel_ingest.py` | Shared CSV/XLSX normaliser for marketplace order exports |
+| `scripts/sync_meesho_csv.py` | Meesho order import (dry-run, `PENDING`) |
+| `scripts/sync_flipkart_csv.py` | Flipkart XLSX/CSV order import (D4 fallback) |
+| `scripts/tds_msme_guard.py` | 194C/194J challan schedule and MSME 43B(h) AP ordering |
+| `scripts/config/*.json` | Column mappings (provisional) and TDS/MSME rules (CA pending) |
+| `scripts/tests/` | Unit tests (`python3 -m unittest discover -s scripts/tests -t scripts/tests`) |
+| `skills/tds-payroll-auditor/SKILL.md` | Monthly TDS playbook |
+| `skills/ap-payment-batcher/SKILL.md` | Weekly AP batch playbook |
+| `skills/gst-filing-auditor/SKILL.md` | GSTR-1 and GSTR-3B review playbook |
+
+Every script runs dry-run only. Live writes are refused until the approval executor exists.
+
+## Before Going Live
+
+1. Replace provisional column mappings with verified ones (`channel_mappings.json`, `verified: true`).
+2. Owner fills `context.md` placeholders (D7).
+3. CA signs off the tax parameters (D9) in `scripts/config/tds_msme_rules.json` and the rates in `context.md`.
+4. Build the approval executor, then review a full dry-run cycle with the owner before any live step.
 
 ## Scope Note
 
-Documents describe the full target design. Components, jobs and endpoints for post-MVP items are marked as such, or are listed in `PRD.md` §3.2. Do not build them before D1 is confirmed.
+The documents describe the full target design. Components for post-MVP items are marked as such, or listed in `PRD.md` §3.2. Do not build them until the owner moves them into scope.
 
 ## Governing Order
 

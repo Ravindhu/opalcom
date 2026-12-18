@@ -1,0 +1,3 @@
+Order ID,SKU,Quantity,Order Date,Invoice Value,Order Status,Shipping State,Shipping Pincode
+FK-2001,HOME-MOP-01,1,2026-12-09,379.00,Dispatched,Tamil Nadu,600002
+FK-2002,UTIL-BIN-02,3,2026-12-09,597.00,Dispatched,Karnataka,560002

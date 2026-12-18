@@ -1,0 +1,11 @@
+{
+  "_notes": "STRUCTURAL DEFAULTS pending CA sign-off (CLAUDE.md §2D, context.md D9). Rates are decimal strings. 194J 2% sub-case (technical services) is not modelled; CA to confirm.",
+  "ca_verified": false,
+  "tds_rates": {
+    "194C": {"INDIVIDUAL_HUF": "0.01", "OTHER": "0.02"},
+    "194J": {"OTHER": "0.10"}
+  },
+  "msme_warn_day": 35,
+  "msme_priority_day": 40,
+  "msme_breach_day": 45
+}

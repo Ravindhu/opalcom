@@ -97,7 +97,7 @@ Every AI or script-generated write goes through this DocType.
 | `name` | Autoname | Yes | `APC-.YYYY.-.#####` |
 | `source_skill` | Data | Yes | Skill or script that created it |
 | `run_id` | Data | Yes | Links to AI Run Log |
-| `action_type` | Select | Yes | `PRICE_CHANGE`, `COUPON_CREATE`, `PO_CREATE`, `AP_BATCH`, `CLAIM_SUBMIT`, `WEIGHT_DISPUTE`, `LISTING_UPDATE`, `CLEARANCE`, `OTHER` |
+| `action_type` | Select | Yes | `ORDER_IMPORT`, `TDS_CHALLAN`, `AP_BATCH`, `PRICE_CHANGE`, `COUPON_CREATE`, `PO_CREATE`, `CLAIM_SUBMIT`, `WEIGHT_DISPUTE`, `LISTING_UPDATE`, `CLEARANCE`, `OTHER` |
 | `target_doctype` | Link (DocType) | Yes | |
 | `target_name` | Dynamic Link | No | Null for creations |
 | `payload` | JSON | Yes | Exact change to apply |

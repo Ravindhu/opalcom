@@ -1,0 +1,14 @@
+# Generated data and runtime output (AGENTS.md §11)
+data/imports/
+data/staging_approvals/
+usage_log.json
+
+# Secrets
+.env
+*.env
+/etc/
+
+# Python
+__pycache__/
+*.pyc
+.pytest_cache/
