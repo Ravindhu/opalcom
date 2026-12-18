@@ -12,12 +12,12 @@
 * **D9 (CA Tax Sign-Off):** `[PENDING CA SIGN-OFF]` — Tax rates, turnover thresholds, E-Way Bill limits, and retention schedules below are structural defaults awaiting Chartered Accountant confirmation.
 * **Dashboard, Media & Export Rules (CONFIRMED 2026-12-18, owner):**
   * **Today's Net Orders:** Sales Order, `docstatus = 1`, `status` not in (`Cancelled`, `Closed`), `transaction_date = Today`.
-  * **MSME Invoices Aged 30–45 Days (Query Report):** Purchase Invoice, `docstatus = 1`, `outstanding_amount > 0`, age 30–45 days, supplier `custom_msme_type` in (`Micro`, `Small`). `Medium` is flagged separately for CA review. Age is measured from posting date; the acceptance-date rule (CLAUDE.md §3A(5)) is not modelled yet.
+  * **MSME Invoices Aged 30–45 Days (Query Report):** Purchase Invoice, `docstatus = 1`, `outstanding_amount > 0`, age 30–45 days, supplier `custom_msme_type` in (`Micro`, `Small`). `Medium` is flagged separately for CA review. Age runs from `Purchase Invoice.custom_acceptance_date` when recorded, otherwise from `posting_date` (CLAUDE.md §3A(5); CA to confirm under D9).
   * **Overdue Dispatch SLAs:** Sales Order, `docstatus = 1`, `per_delivered < 100`, `delivery_date <= Today`.
-  * **SKU Net Contribution Margin (Query Report, last 90 days):** billed amount − qty × `Item.valuation_rate`. Allocated marketplace fees and RTO losses are **not yet included**; their source is undefined (owner decision pending).
-  * **Monthly GST Liability vs ITC (Query Report):** `Sales Taxes and Charges` (output GST, GST accounts) vs `Purchase Taxes and Charges` (ITC, GST accounts). Input-credit eligibility is not modelled. CA to confirm (D9).
+  * **SKU Gross Margin (Pre-Marketplace Fees) (Query Report, last 90 days):** billed amount − qty × `Item.valuation_rate`. This is **gross, not net**. Marketplace fees and RTO losses are excluded. The true **Net Contribution Margin** replaces this report once settlement reconciliation populates `custom_channel_fee_allocated` and `custom_rto_loss_allocated`.
+  * **Provisional Book Output GST vs ITC (Query Report):** `Sales Taxes and Charges` (output GST, GST accounts) vs `Purchase Taxes and Charges` (ITC, GST accounts). Subtitle: *Provisional Book Output GST vs. Purchase ITC (Awaiting GSTR-2B & CA Sign-Off)*. These are provisional ledger totals, **not GSTR-3B liability**. Input-credit eligibility is not modelled. CA to confirm (D9).
   * **Report SQL:** read-only `SELECT` statements, checked locally for write keywords. Not yet run against the live ERP.
-  * **Custom fields:** `setup_promoter_dashboard.py --apply` checks `Sales Order.custom_channel`, `Supplier.custom_msme_type`, `Supplier.custom_udyam_no` and `Item.custom_campaign_deal_lock`, and creates any that are missing.
+  * **Custom fields:** `setup_promoter_dashboard.py --apply` checks `Sales Order.custom_channel`, `Supplier.custom_msme_type`, `Supplier.custom_udyam_no` and `Item.custom_campaign_deal_lock` and `Purchase Invoice.custom_acceptance_date`, and creates any that are missing.
   * **Web image (WebP):** 1200×1200 px, under 250 KB.
   * **Flipkart image (JPEG):** 1500×1500 px, under 5 MB.
   * **Bulk XLSX (Flipkart, Meesho):** `verified: false`. Warnings stay on until real portal templates are placed in `data/imports/samples/` and inspected.

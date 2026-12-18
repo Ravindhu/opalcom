@@ -314,7 +314,7 @@ def check_new_modules() -> None:
 
 
 REQUIRED_REPORTS = [
-    "MSME Invoices Aged 30-45 Days", "SKU Net Contribution Margin", "Monthly GST Liability vs ITC",
+    "MSME Invoices Aged 30-45 Days", "SKU Gross Margin (Pre-Marketplace Fees)", "Provisional Book Output GST vs ITC",
 ]
 
 
@@ -342,6 +342,8 @@ def check_dashboard_reports() -> None:
         read_only = sql.upper().startswith("SELECT") and ";" not in sql
         forbidden = any(w in sql.upper().split() for w in ("INSERT", "UPDATE", "DELETE", "DROP", "ALTER", "TRUNCATE"))
         ok = body.get("report_type") == "Query Report" and read_only and not forbidden and not doc["sql_issues"]
+        if name.startswith("MSME"):
+            ok = ok and "COALESCE(p.custom_acceptance_date, p.posting_date)" in sql
         record("PASS" if ok else "FAIL", f"dashboard report read-only: {name}", "" if ok else f"issues {doc['sql_issues']}")
 
     ws = next((d["body"] for d in plan["docs"] if d["doctype"] == "Workspace"), {})

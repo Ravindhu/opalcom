@@ -225,7 +225,16 @@ class DashboardTests(unittest.TestCase):
         result = dash.apply_plan(plan, fake)
         actions = {c["name"]: c["action"] for c in result["custom_fields"]}
         self.assertEqual(actions[plan["custom_fields"][0]["name"]], "present")
-        self.assertEqual(sum(1 for dt, _ in fake.saved if dt == "Custom Field"), 3)
+        self.assertEqual(sum(1 for dt, _ in fake.saved if dt == "Custom Field"), 4)
+
+    def test_msme_age_uses_acceptance_date_with_posting_fallback(self):
+        sql = next(r["sql"] for r in dash.REPORTS if r["report_name"] == dash.MSME_REPORT)
+        self.assertIn("COALESCE(p.custom_acceptance_date, p.posting_date)", sql)
+        self.assertIn("custom_acceptance_date", [f["fieldname"] for f in dash.REQUIRED_CUSTOM_FIELDS])
+
+    def test_margin_and_gst_are_labelled_provisional_or_gross(self):
+        self.assertEqual(dash.MARGIN_REPORT, "SKU Gross Margin (Pre-Marketplace Fees)")
+        self.assertIn("Awaiting GSTR-2B & CA Sign-Off", dash.GST_SUBTITLE)
 
     def test_apply_saves_reports_cards_charts_and_workspace(self):
         fake = FakeErp(existing_doctypes=dash.REQUIRED_DOCTYPES)

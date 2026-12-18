@@ -10,10 +10,12 @@ prices, POs or bank data. Apply refuses (exit 3) if any required doctype is miss
 
 Confirmed definitions (owner, 2026-12-18), recorded in context.md section 1:
   Today's Net Orders          Sales Order, docstatus=1, status not in (Cancelled, Closed), transaction_date = Today
-  MSME Invoices Aged 30-45 Days  Purchase Invoice, docstatus=1, outstanding > 0, age 30-45 days, Supplier msme type Micro/Small
+  MSME Invoices Aged 30-45 Days  Purchase Invoice, docstatus=1, outstanding > 0, age 30-45 days measured from
+                              COALESCE(custom_acceptance_date, posting_date); Supplier msme type Micro/Small
   Overdue Dispatch SLAs       Sales Order, docstatus=1, per_delivered < 100, delivery_date <= Today
-  Net margin chart            billed amount - valuation_rate cost (fees and RTO costs NOT yet included; source undefined)
-  GST vs ITC chart            Sales Taxes and Charges (output) vs Purchase Taxes and Charges (ITC), GST accounts only
+  SKU Gross Margin            billed amount - qty x valuation_rate (pre-marketplace fees; true net margin replaces it later)
+  Provisional GST vs ITC      Sales Taxes and Charges (output) vs Purchase Taxes and Charges (ITC), GST accounts only;
+                              provisional book totals, awaiting GSTR-2B and CA sign-off (D9)
 
 Every doctype, field and SQL statement here is a Frappe v15 / MariaDB assumption that has NOT been run against the
 live ERP from this repo. The plan marks them UNVERIFIED. CA sign-off (D9) is pending for the GST report.
@@ -48,33 +50,41 @@ REQUIRED_CUSTOM_FIELDS = [
      "options": "\nMicro\nSmall\nMedium\nNon-MSME"},
     {"dt": "Supplier", "fieldname": "custom_udyam_no", "label": "Udyam No", "fieldtype": "Data"},
     {"dt": "Item", "fieldname": "custom_campaign_deal_lock", "label": "Campaign Deal Lock", "fieldtype": "Check"},
+    {"dt": "Purchase Invoice", "fieldname": "custom_acceptance_date", "label": "Acceptance Date", "fieldtype": "Date"},
 ]
 
 MSME_REPORT = "MSME Invoices Aged 30-45 Days"
-MARGIN_REPORT = "SKU Net Contribution Margin"
-GST_REPORT = "Monthly GST Liability vs ITC"
+MARGIN_REPORT = "SKU Gross Margin (Pre-Marketplace Fees)"
+GST_REPORT = "Provisional Book Output GST vs ITC"
+GST_SUBTITLE = "Provisional Book Output GST vs. Purchase ITC (Awaiting GSTR-2B & CA Sign-Off)"
 
-# Read-only Query Reports. Posting-date age is used; the acceptance-date rule in CLAUDE.md §3A(5) is not modelled yet.
+# Read-only Query Reports. MSME age uses custom_acceptance_date when recorded, else posting_date (CLAUDE.md §3A(5)).
 REPORTS = [
     {
         "report_name": MSME_REPORT, "ref_doctype": "Purchase Invoice",
-        "definition": "Unpaid submitted Purchase Invoices aged 30-45 days (by posting_date) from Micro/Small suppliers. CA to confirm age basis.",
+        "definition": (
+            "Unpaid submitted Purchase Invoices aged 30-45 days from Micro/Small suppliers. Age runs from "
+            "custom_acceptance_date when recorded, otherwise posting_date (CLAUDE.md 3A(5); CA to confirm under D9)."
+        ),
         "sql": (
             "SELECT p.name AS invoice, p.supplier AS supplier, s.custom_msme_type AS msme_type, "
-            "p.posting_date AS posting_date, DATEDIFF(CURDATE(), p.posting_date) AS age_days, "
+            "p.posting_date AS posting_date, p.custom_acceptance_date AS acceptance_date, "
+            "COALESCE(p.custom_acceptance_date, p.posting_date) AS reference_date, "
+            "DATEDIFF(CURDATE(), COALESCE(p.custom_acceptance_date, p.posting_date)) AS age_days, "
             "p.outstanding_amount AS outstanding_amount "
             "FROM `tabPurchase Invoice` p "
             "JOIN `tabSupplier` s ON s.name = p.supplier "
             "WHERE p.docstatus = 1 AND p.outstanding_amount > 0 AND s.custom_msme_type IN ('Micro', 'Small') "
-            "AND DATEDIFF(CURDATE(), p.posting_date) BETWEEN 30 AND 45 "
+            "AND DATEDIFF(CURDATE(), COALESCE(p.custom_acceptance_date, p.posting_date)) BETWEEN 30 AND 45 "
             "ORDER BY age_days DESC"
         ),
     },
     {
         "report_name": MARGIN_REPORT, "ref_doctype": "Sales Invoice Item",
         "definition": (
-            "Last 90 days, submitted Sales Invoices. Gross contribution = billed amount - qty x Item.valuation_rate. "
-            "Allocated marketplace fees and RTO losses are NOT included: no source is defined in the schema yet (owner to decide)."
+            "Last 90 days, submitted Sales Invoices. Gross margin = billed amount - qty x Item.valuation_rate, before "
+            "marketplace fees. This is NOT net contribution margin. True net margin replaces it once settlement reconciliation "
+            "populates custom_channel_fee_allocated and custom_rto_loss_allocated."
         ),
         "sql": (
             "SELECT i.item_code AS item_code, SUM(i.base_net_amount) AS billed_amount, "
@@ -92,8 +102,9 @@ REPORTS = [
     {
         "report_name": GST_REPORT, "ref_doctype": "Sales Invoice",
         "definition": (
-            "Monthly output GST (Sales Taxes and Charges, GST accounts) vs ITC (Purchase Taxes and Charges, GST accounts). "
-            "Input credit eligibility (blocked credits, reversals) is NOT modelled. CA to confirm (D9)."
+            "Provisional book totals: output GST (Sales Taxes and Charges, GST accounts) vs purchase ITC (Purchase Taxes and "
+            "Charges, GST accounts). Not GSTR-3B liability. Input credit eligibility (blocked credits, reversals) is NOT modelled. "
+            "Awaiting GSTR-2B reconciliation and CA sign-off (D9)."
         ),
         "sql": (
             "SELECT m.month AS month, "
@@ -153,12 +164,13 @@ CHARTS = [
     {
         "name": MARGIN_REPORT, "chart_type": "Report", "type": "Bar", "report_name": MARGIN_REPORT,
         "x_field": "item_code", "y_fields": ["margin_pct"],
-        "definition": "SKU net contribution margin from the Query Report. Fees and RTO costs not yet included.",
+        "subtitle": "SKU Gross Margin before marketplace fees (interim; replaced by true net margin after settlement reconciliation)",
+        "definition": "SKU gross margin from the Query Report. Marketplace fees and RTO losses not yet included.",
     },
     {
         "name": GST_REPORT, "chart_type": "Report", "type": "Bar", "report_name": GST_REPORT,
-        "x_field": "month", "y_fields": ["output_gst", "itc_available"],
-        "definition": "Monthly output GST vs ITC from the Query Report. CA to confirm (D9).",
+        "x_field": "month", "y_fields": ["output_gst", "itc_available"], "subtitle": GST_SUBTITLE,
+        "definition": "Provisional book output GST vs purchase ITC from the Query Report. Not GSTR-3B liability; CA to confirm (D9).",
     },
 ]
 
@@ -210,6 +222,8 @@ def build_plan() -> dict:
     for chart in CHARTS:
         body = {"doctype": "Dashboard Chart", "name": chart["name"], "chart_name": chart["name"],
                 "chart_type": chart["chart_type"], "type": chart["type"], "is_public": 1, "timespan": chart.get("timespan", "Last Year")}
+        if chart.get("subtitle"):
+            body["subtitle"] = chart["subtitle"]  # field name UNVERIFIED against live ERP
         if chart["chart_type"] == "Report":
             body.update({"report_name": chart["report_name"], "x_field": chart["x_field"],
                          "y_axis": [{"y_field": f} for f in chart["y_fields"]]})
