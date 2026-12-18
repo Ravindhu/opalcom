@@ -1,0 +1,5 @@
+{
+  "_notes": "Mirrors context.md §5 (AI Cost Governor Limits). Change only with the owner's approval.",
+  "daily_cap_inr": "150",
+  "halt_fraction": "0.85"
+}

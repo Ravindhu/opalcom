@@ -114,7 +114,7 @@ def check_repo_paths() -> None:
     needle = "/opt/" + "ecommerce-brain"  # split so this file does not match itself
     targets = list((SCRIPTS).rglob("*.py")) + list((SCRIPTS / "config").rglob("*.json"))
     targets += list((REPO_ROOT / "skills").rglob("SKILL.md"))
-    targets += [REPO_ROOT / "CLAUDE.md", REPO_ROOT / "context.md"]
+    targets += [REPO_ROOT / "CLAUDE.md", REPO_ROOT / "context.md", REPO_ROOT / "install.sh"]
     hits = []
     for path in targets:
         if path.name == "verify_vps_dryrun.py" or not path.exists():
@@ -139,6 +139,65 @@ def check_rules_file() -> None:
         record("PASS", "ca_verified is false (CA sign-off pending)")
     else:
         record("FAIL", "ca_verified is false (CA sign-off pending)", f"found {rules.get('ca_verified')!r}")
+
+
+def check_install_script() -> None:
+    path = REPO_ROOT / "install.sh"
+    if not path.exists():
+        record("FAIL", "install.sh present")
+        return
+    syntax = subprocess.run(["bash", "-n", str(path)], capture_output=True, text=True)
+    record("PASS" if syntax.returncode == 0 else "FAIL", "install.sh syntax (bash -n)", syntax.stderr.strip()[:200])
+    preview = subprocess.run(["bash", str(path), "--dry-run"], capture_output=True, text=True, cwd=REPO_ROOT)
+    record("PASS" if preview.returncode == 0 else "FAIL", "install.sh --dry-run preview", f"exit {preview.returncode}")
+    if os.access(path, os.X_OK):
+        record("PASS", "install.sh executable")
+    else:
+        record("WARN", "install.sh executable", "run: git update-index --chmod=+x install.sh")
+
+
+def check_full_cycle() -> list[Path]:
+    """Run the unified cycle on the fixtures. Each module must report OK; returns its PENDING files."""
+    code, out, err = run_cmd([
+        str(SCRIPTS / "run_engine.py"), "--dry-run", "--mode", "full-cycle", "--input-dir", str(FIXTURES),
+    ])
+    data = parse_json(out)
+    if code != 0 or data is None:
+        record("FAIL", "full-cycle run", f"exit {code}; {err.strip()[:200]}")
+        return []
+    record("PASS", "full-cycle run", f"status {data.get('status')}")
+    modules = data.get("modules", {})
+    proposals: list[Path] = []
+    for name in ("flipkart-orders", "meesho-orders", "tds-msme"):
+        module = modules.get(name, {})
+        if module.get("status") == "OK":
+            record("PASS", f"full-cycle module: {name}", f"{len(module.get('files', []))} file(s)")
+        else:
+            record("FAIL", f"full-cycle module: {name}", str(module)[:200])
+        proposals += [Path(p) for p in module.get("proposals", [])]
+    gov = modules.get("ai-cost-governor", {})
+    if gov.get("status") in ("OK", "ATTENTION"):
+        record("PASS", "full-cycle module: ai-cost-governor", f"spend INR {gov.get('spend_today_inr')} of {gov.get('cap_inr')} cap")
+    else:
+        record("FAIL", "full-cycle module: ai-cost-governor", str(gov)[:200])
+    if data.get("digest"):
+        record("PASS", "full-cycle module: ceo-digest", f"{len(data['digest'])} line(s)")
+    else:
+        record("FAIL", "full-cycle module: ceo-digest", "no digest lines")
+    return proposals
+
+
+def check_inspect_fixtures() -> None:
+    """The header inspector must report MATCHES for the fixtures under the repo's own schema."""
+    code, out, err = run_cmd([str(SCRIPTS / "inspect_channel_headers.py"), "--samples-dir", str(FIXTURES)])
+    data = parse_json(out)
+    if code != 0 or data is None:
+        record("FAIL", "header inspector run", f"exit {code}; {err.strip()[:200]}")
+        return
+    for entry in data:
+        if entry.get("channel") in ("flipkart", "meesho"):
+            ok = entry.get("status") == "MATCHES"
+            record("PASS" if ok else "FAIL", f"header inspector vs repo schema: {entry['file']}", entry.get("status", ""))
 
 
 def check_dry_runs() -> list[Path]:
@@ -225,7 +284,10 @@ def main(argv: list[str] | None = None) -> int:
     check_env(args.require_env)
     check_repo_paths()
     check_rules_file()
+    check_install_script()
+    check_inspect_fixtures()
     pending = check_dry_runs()
+    pending += check_full_cycle()
     check_live_refused()
     check_pending_files(pending)
 

@@ -1,12 +1,19 @@
-"""Inspect real Flipkart and Meesho export headers and diff them against channel_mappings.json.
+"""Inspect real Flipkart and Meesho export headers against the repo's channel mapping schema.
 
-Reads every CSV/XLSX in data/imports/samples/ (gitignored), prints sheet names and the
-first-row headers, then compares each file's headers with the column names the ingest
-scripts use (scripts/config/channel_mappings.json). Prints a paste-ready diff for any
-mismatch. It never edits the mapping file; a human pastes the diff after checking it.
+Reads every CSV/XLSX in data/imports/samples/ (gitignored) by default. For each file it:
+  - prints every sheet name and its first-row headers;
+  - checks the FIRST sheet, because channel_ingest.py reads only that sheet;
+  - prints a `resolved_mapping` block in the exact schema of scripts/config/channel_mappings.json
+    (same channel key, same "required" and "optional" keys), with each value set to:
+      * the header as it appears, if it matches exactly;
+      * "TODO: <expected>" if no header matches (a human must fix it);
+    plus a `needs_review` list where a close-but-not-exact header was found.
+
+It never edits the mapping file and never sets "verified": true. A human pastes the block
+after checking it against the export.
 
 Channel is taken from the file name (must contain "flipkart" or "meesho").
-Read-only. No network access, no writes outside stdout.
+Read-only. No network access, no writes outside stdout (except creating the samples folder).
 
 Usage:
   python3 scripts/inspect_channel_headers.py [--samples-dir DIR] [--mappings FILE]
@@ -28,7 +35,7 @@ CHANNELS = ("flipkart", "meesho")
 
 
 def read_headers(path: Path) -> dict[str, list[str]]:
-    """Return {sheet_name: [headers]} using only the first row of each sheet."""
+    """Return {sheet_name: [headers]} in workbook order, using only each sheet's first row."""
     if path.suffix.lower() == ".csv":
         with path.open(newline="", encoding="utf-8-sig") as fh:
             header = next(csv.reader(fh), [])
@@ -49,65 +56,48 @@ def read_headers(path: Path) -> dict[str, list[str]]:
 
 def detect_channel(path: Path) -> str | None:
     name = path.name.lower()
-    for channel in CHANNELS:
-        if channel in name:
-            return channel
-    return None
+    return next((c for c in CHANNELS if c in name), None)
 
 
-def expected_columns(mapping: dict) -> dict[str, str]:
-    """Map each logical field to the column name the ingest script expects."""
-    expected: dict[str, str] = {}
-    expected.update(mapping.get("required", {}))
-    expected.update(mapping.get("optional", {}))
-    return expected
+def resolve_section(section: dict[str, str], found: list[str]) -> tuple[dict[str, str], list[str], list[str]]:
+    """Resolve one schema section (required or optional) against the first sheet's headers.
 
-
-def diff_headers(found: list[str], expected: dict[str, str]) -> dict:
-    found_set = set(found)
-    missing = {field: col for field, col in expected.items() if col not in found_set}
-    suggestions = {}
-    for field, col in missing.items():
-        close = difflib.get_close_matches(col, found, n=1, cutoff=0.6)
-        suggestions[field] = close[0] if close else None
-    expected_values = set(expected.values())
-    unmapped = [h for h in found if h not in expected_values]
-    return {"missing": missing, "suggested_replacements": suggestions, "unmapped_headers": unmapped}
-
-
-def paste_ready(channel: str, mapping: dict, sheet_diffs: dict[str, dict]) -> str:
-    """Return a channel block with each missing column replaced by its closest real header.
-
-    Fields with no close match keep the current name and are marked TODO, so a
-    human has to fill them in. Nothing is applied automatically.
+    Returns (resolved values, missing field names, needs_review field names).
     """
-    suggested: dict[str, str] = {}
-    for diff in sheet_diffs.values():
-        for field, close in diff["suggested_replacements"].items():
-            if close:
-                suggested.setdefault(field, close)
+    found_set = set(found)
+    resolved: dict[str, str] = {}
+    missing: list[str] = []
+    needs_review: list[str] = []
+    for field, expected in section.items():
+        if expected in found_set:
+            resolved[field] = expected
+            continue
+        missing.append(field)
+        close = difflib.get_close_matches(expected, found, n=1, cutoff=0.6)
+        if close:
+            resolved[field] = f"TODO: {expected}"
+            needs_review.append(f"{field}: expected {expected!r}, closest header {close[0]!r}")
+        else:
+            resolved[field] = f"TODO: {expected}"
+    return resolved, missing, needs_review
 
-    def block(section: str) -> dict[str, str]:
-        out = {}
-        for field, col in mapping.get(section, {}).items():
-            if field in suggested:
-                out[field] = suggested[field]
-            elif any(field in d["missing"] for d in sheet_diffs.values()):
-                out[field] = f"TODO: {col}"
-            else:
-                out[field] = col
-        return out
 
-    proposed = {
-        "verified": False,
-        "required": block("required"),
-        "optional": block("optional"),
+def inspect_channel(channel: str, first_sheet_headers: list[str], schema: dict) -> dict:
+    required, missing_req, review_req = resolve_section(schema.get("required", {}), first_sheet_headers)
+    optional, missing_opt, review_opt = resolve_section(schema.get("optional", {}), first_sheet_headers)
+    schema_cols = set(schema.get("required", {}).values()) | set(schema.get("optional", {}).values())
+    return {
+        "status": "MATCHES" if not missing_req else "MISMATCH",
+        "missing_required": missing_req,
+        "missing_optional": missing_opt,
+        "unmapped_headers": [h for h in first_sheet_headers if h not in schema_cols],
+        "needs_review": review_req + review_opt,
+        "resolved_mapping": {channel: {"verified": False, "required": required, "optional": optional}},
     }
-    return json.dumps({channel: proposed}, indent=2, ensure_ascii=False)
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="Inspect export headers and diff against channel_mappings.json.")
+    parser = argparse.ArgumentParser(description="Inspect export headers against channel_mappings.json.")
     parser.add_argument("--samples-dir", type=Path, default=SAMPLES_DIR)
     parser.add_argument("--mappings", type=Path, default=MAPPINGS_PATH)
     args = parser.parse_args(argv)
@@ -123,24 +113,20 @@ def main(argv: list[str] | None = None) -> int:
         print(f"No CSV/XLSX files in {samples}. Add at least one real export and re-run.")
         return 0
 
-    mappings = json.loads(args.mappings.read_text(encoding="utf-8"))
+    schemas = json.loads(args.mappings.read_text(encoding="utf-8"))
     report = []
     for path in files:
         channel = detect_channel(path)
-        headers = read_headers(path)
-        entry: dict = {"file": path.name, "channel": channel, "sheets": headers}
+        sheets = read_headers(path)
+        entry: dict = {"file": path.name, "channel": channel, "sheets": sheets}
         if channel is None:
-            entry["diff"] = "SKIPPED: file name does not name a channel (flipkart or meesho)"
+            entry["status"] = "SKIPPED"
+            entry["reason"] = "file name does not name a channel (flipkart or meesho)"
         else:
-            # Compare against every sheet; the ingest reads the first sheet, so flag the others.
-            sheet_diffs = {}
-            for sheet, found in headers.items():
-                sheet_diffs[sheet] = diff_headers(found, expected_columns(mappings[channel]))
-            entry["diff"] = sheet_diffs
-            clean = all(not d["missing"] for d in sheet_diffs.values())
-            entry["status"] = "MATCHES" if clean else "MISMATCH"
-            if not clean:
-                entry["paste_ready"] = paste_ready(channel, mappings[channel], sheet_diffs)
+            # channel_ingest.py reads worksheets[0] only, so that sheet decides the status.
+            first_name, first_headers = next(iter(sheets.items()), ("", []))
+            entry["checked_sheet"] = first_name
+            entry.update(inspect_channel(channel, first_headers, schemas[channel]))
         report.append(entry)
 
     print(json.dumps(report, indent=2, ensure_ascii=False))
