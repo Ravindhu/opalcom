@@ -1,6 +1,8 @@
 # Generated data and runtime output (AGENTS.md §11)
 data/imports/
 data/staging_approvals/
+data/minio/
+data/uptime-kuma/
 usage_log.json
 
 # Secrets

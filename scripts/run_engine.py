@@ -4,16 +4,21 @@ Modes
   --mode job (default)   run one job: --job NAME --input FILE
   --mode full-cycle      run every active MVP check in sequence:
                            flipkart-orders, meesho-orders, tds-msme (over --input-dir),
-                           ai-cost-governor status, ceo-digest summary.
+                           ai-cost-governor status, ceo-digest.
                          Each module runs in its own try/except. One module's error is
                          recorded as ERROR and never blocks the others.
 
-Every run is dry-run and writes PENDING proposals only (CLAUDE.md §2A, AGENTS.md §3).
-Live mode is not implemented and is refused (exit 3).
+Business modules always run as dry runs and write PENDING proposals only (CLAUDE.md §2A,
+AGENTS.md §3). Live mode is not implemented and is refused (exit 3).
+
+The one non-dry-run path is --mode full-cycle --notify. It sends the CEO Digest to Telegram,
+and only when TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID are real values. Otherwise the digest is
+written to data/staging_approvals/last_digest.txt. The systemd timer uses this path.
 
 Usage:
   python3 scripts/run_engine.py --dry-run --job meesho-orders --input scripts/tests/fixtures/meesho_sample.csv
   python3 scripts/run_engine.py --dry-run --mode full-cycle [--input-dir data/imports]
+  python3 scripts/run_engine.py --mode full-cycle --notify          (systemd timer)
 """
 from __future__ import annotations
 
@@ -25,10 +30,11 @@ from pathlib import Path
 from typing import Callable
 
 from ai_cost_governor import status as ai_status
-from common import now_ist
+from common import REPO_ROOT, load_env, now_ist
+from send_digest import deliver
 
 HERE = Path(__file__).resolve().parent
-DEFAULT_INPUT_DIR = HERE.parent / "data" / "imports"
+DEFAULT_INPUT_DIR = REPO_ROOT / "data" / "imports"
 REFUSED = 3
 
 JOBS = {
@@ -119,12 +125,22 @@ def digest_lines(results: dict) -> list[str]:
         lines.append(f"AI spend: ERROR {ai['error']}")
     elif ai:
         lines.append(f"AI spend today: INR {ai['spend_today_inr']} of INR {ai['cap_inr']} cap ({ai['percent_of_cap']}%), state {ai['state']}")
-    lines.append("Dry-run digest. Telegram/WhatsApp delivery is not built in the MVP build.")
     return lines
 
 
-def digest_step(results: dict) -> dict:
-    return {"status": "OK", "lines": digest_lines(results)}
+def digest_step(notify: bool) -> Step:
+    """Compile the digest from earlier modules. Sends only when notify is set (never in --dry-run)."""
+
+    def step(results: dict) -> dict:
+        lines = digest_lines(results)
+        delivery = deliver(lines, dry_run=not notify)
+        return {
+            "status": "ATTENTION" if delivery["status"] == "SEND_FAILED" else "OK",
+            "lines": lines,
+            "delivery": delivery,
+        }
+
+    return step
 
 
 def run_full_cycle(steps: list[tuple[str, Step]]) -> dict:
@@ -138,13 +154,13 @@ def run_full_cycle(steps: list[tuple[str, Step]]) -> dict:
     return results
 
 
-def build_full_cycle_steps(input_dir: Path, as_of: str | None, staging_dir: Path | None) -> list[tuple[str, Step]]:
+def build_full_cycle_steps(input_dir: Path, as_of: str | None, staging_dir: Path | None, notify: bool) -> list[tuple[str, Step]]:
     return [
         ("flipkart-orders", job_step("flipkart-orders", input_dir, as_of, staging_dir)),
         ("meesho-orders", job_step("meesho-orders", input_dir, as_of, staging_dir)),
         ("tds-msme", job_step("tds-msme", input_dir, as_of, staging_dir)),
         ("ai-cost-governor", ai_step),
-        ("ceo-digest", digest_step),
+        ("ceo-digest", digest_step(notify)),
     ]
 
 
@@ -156,28 +172,37 @@ def run(argv: list[str]) -> int:
     parser.add_argument("--input-dir", type=Path, default=DEFAULT_INPUT_DIR, help="Folder for --mode full-cycle")
     parser.add_argument("--as-of", help="YYYY-MM-DD; used by tds-msme (default today IST)")
     parser.add_argument("--staging-dir", type=Path)
-    parser.add_argument("--dry-run", action="store_true", help="Required. Every run is a dry run.")
+    parser.add_argument("--dry-run", action="store_true", help="Every business module runs as a dry run.")
+    parser.add_argument("--notify", action="store_true", help="full-cycle only: send the digest to Telegram if credentials are real.")
     parser.add_argument("--live", action="store_true", help="Not implemented; refuses to run.")
     args = parser.parse_args(argv)
 
     if args.live:
         print(json.dumps({"status": "REFUSED", "reason": "live mode is not implemented in the MVP build (CLAUDE.md §2A)"}, indent=2))
         return REFUSED
-    if not args.dry_run:
-        print(json.dumps({"status": "REFUSED", "reason": "pass --dry-run; every run is a dry run in the MVP build"}, indent=2))
+    notify_run = args.mode == "full-cycle" and args.notify
+    if not args.dry_run and not notify_run:
+        print(json.dumps({"status": "REFUSED", "reason": "pass --dry-run, or use --mode full-cycle --notify for the digest"}, indent=2))
         return REFUSED
+    if args.notify and args.mode != "full-cycle":
+        print(json.dumps({"status": "REFUSED", "reason": "--notify applies only to --mode full-cycle"}, indent=2))
+        return REFUSED
+
+    load_env(REPO_ROOT / ".env")
 
     if args.mode == "full-cycle":
         as_of = args.as_of or now_ist().date().isoformat()
-        results = run_full_cycle(build_full_cycle_steps(args.input_dir, args.as_of, args.staging_dir))
+        results = run_full_cycle(build_full_cycle_steps(args.input_dir, args.as_of, args.staging_dir, args.notify))
         errors = [name for name, module in results.items() if module.get("status") == "ERROR"]
+        digest = results.get("ceo-digest", {})
         report = {
             "mode": "full-cycle",
             "as_of": as_of,
             "status": "PARTIAL" if errors else "OK",
             "errors": errors,
             "modules": {k: v for k, v in results.items() if k != "ceo-digest"},
-            "digest": results["ceo-digest"].get("lines", []) if "ceo-digest" in results else [],
+            "digest": digest.get("lines", []),
+            "delivery": digest.get("delivery", {}),
         }
         print(json.dumps(report, indent=2, ensure_ascii=False, default=str))
         return 1 if errors else 0

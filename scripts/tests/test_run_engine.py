@@ -38,7 +38,6 @@ class FullCycleIsolationTests(unittest.TestCase):
         })
         self.assertTrue(any("skipped" in line for line in lines))
         self.assertTrue(any("ERROR ValueError: boom" in line for line in lines))
-        self.assertIn("Telegram/WhatsApp delivery is not built", lines[-1])
 
     def test_live_mode_refused_for_full_cycle(self):
         buf = io.StringIO()

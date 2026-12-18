@@ -1,10 +1,13 @@
-"""AI cost governor status (CLAUDE.md §2B, context.md §5). Read-only.
+"""AI cost governor: today's spend against the daily cap (CLAUDE.md §2B, context.md §5). Read-only.
 
-Reports today's API spend against the daily cap and whether non-critical batch jobs
-should halt (at 85% of the cap). It never blocks a call by itself; the caller decides.
+Reports spend and whether non-critical batch jobs should halt (at 85% of the cap).
+It never blocks a call by itself; the caller decides.
 
-Assumed usage log format (CONFIRM before live use; not yet written by any script):
-  data/usage_log.json  ->  {"2026-12-18": {"spend_inr": "12.50"}, ...}
+Standard usage log (written by scripts/log_ai_usage.py):
+  data/usage_log.json  ->  {"YYYY-MM-DD": {"spend_inr": 0.0,
+                             "calls": [{"timestamp": "...", "model": "...", "input_tokens": 0,
+                                        "output_tokens": 0, "cost_inr": 0.0}]}}
+A legacy entry with only a string spend_inr is also read.
 
 Caps come from scripts/config/ai_governor.json, which mirrors context.md §5.
 """
@@ -23,31 +26,39 @@ DEFAULT_USAGE_LOG = REPO_ROOT / "data" / "usage_log.json"
 DEFAULT_CONFIG = HERE / "config" / "ai_governor.json"
 
 
-def status(
-    today: date,
-    usage_path: Path = DEFAULT_USAGE_LOG,
-    config_path: Path = DEFAULT_CONFIG,
-) -> dict:
+def load_config(config_path: Path) -> tuple[Decimal, Decimal]:
     config = json.loads(config_path.read_text(encoding="utf-8"))
-    cap = Decimal(config["daily_cap_inr"])
-    halt_at = (cap * Decimal(config["halt_fraction"])).quantize(TWO_PLACES)
+    cap = Decimal(str(config["daily_cap_inr"]))
+    halt_at = (cap * Decimal(str(config["halt_fraction"]))).quantize(TWO_PLACES)
+    return cap, halt_at
 
-    if usage_path.exists():
-        log = json.loads(usage_path.read_text(encoding="utf-8"))
-        entry = log.get(today.isoformat(), {})
-        spend = Decimal(str(entry.get("spend_inr", "0"))).quantize(TWO_PLACES)
-        log_state = "OK"
+
+def summarise(today: date, entry: dict | None, config_path: Path = DEFAULT_CONFIG) -> dict:
+    """Governor state for one day's entry (None means no calls recorded that day)."""
+    cap, halt_at = load_config(config_path)
+    entry = entry or {}
+    if "spend_inr" in entry:
+        spend = Decimal(str(entry["spend_inr"])).quantize(TWO_PLACES)
     else:
-        spend = Decimal("0.00")
-        log_state = "NO_LOG"
-
+        spend = sum((Decimal(str(c.get("cost_inr", 0))) for c in entry.get("calls", [])), Decimal("0")).quantize(TWO_PLACES)
     percent = (spend / cap * 100).quantize(Decimal("0.1")) if cap else Decimal("0.0")
     return {
         "date": today.isoformat(),
-        "log": log_state,
+        "calls_today": len(entry.get("calls", [])),
         "spend_today_inr": str(spend),
         "cap_inr": str(cap),
         "halt_at_inr": str(halt_at),
         "percent_of_cap": str(percent),
         "state": "HALT_NON_CRITICAL" if spend >= halt_at else "OK",
     }
+
+
+def status(
+    today: date,
+    usage_path: Path = DEFAULT_USAGE_LOG,
+    config_path: Path = DEFAULT_CONFIG,
+) -> dict:
+    if not usage_path.exists():
+        return {**summarise(today, None, config_path), "log": "NO_LOG"}
+    log = json.loads(usage_path.read_text(encoding="utf-8"))
+    return {**summarise(today, log.get(today.isoformat()), config_path), "log": "OK"}

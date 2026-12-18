@@ -28,6 +28,9 @@ import subprocess
 import sys
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from send_digest import is_placeholder  # noqa: E402  (same rule the digest uses)
+
 REPO_ROOT = Path(__file__).resolve().parents[1]
 SCRIPTS = REPO_ROOT / "scripts"
 FIXTURES = SCRIPTS / "tests" / "fixtures"
@@ -81,27 +84,48 @@ def check_python_and_deps() -> None:
             record("PASS", f"dependency {name}", installed)
 
 
+def read_env_file(path: Path) -> dict[str, str]:
+    values: dict[str, str] = {}
+    for raw in path.read_text(encoding="utf-8").splitlines():
+        line = raw.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, _, value = line.partition("=")
+        values[key.strip()] = value.strip().strip("\"'")
+    return values
+
+
 def check_env(require_env: bool) -> None:
-    """Use .env on the VPS. Locally, fall back to .env.example (WARN) unless --require-env."""
-    if (REPO_ROOT / ".env").exists():
+    """Check that .env exists and is filled in. Placeholders only WARN, so local runs never fail on them."""
+    example_path = REPO_ROOT / ".env.example"
+    example = read_env_file(example_path) if example_path.exists() else {}
+    env_path = REPO_ROOT / ".env"
+    if env_path.exists():
         record("PASS", ".env present")
-    else:
-        example = REPO_ROOT / ".env.example"
-        if example.exists():
-            record(
-                "FAIL" if require_env else "WARN",
-                ".env present",
-                "not found; falling back to .env.example (local test mode)" if not require_env else "not found",
-            )
-            secret_lines = [
-                line for line in example.read_text(encoding="utf-8").splitlines()
-                if line.split("=", 1)[0].strip().endswith(("_KEY", "_SECRET", "_TOKEN", "_PASSWORD"))
-                and "=" in line and line.split("=", 1)[1].strip()
-            ]
-            record("FAIL" if secret_lines else "PASS", ".env.example holds no secret values",
-                   f"{len(secret_lines)} secret line(s) with values" if secret_lines else "")
+        env = read_env_file(env_path)
+        unfilled = sorted(k for k in example if is_placeholder(env.get(k)))
+        if unfilled:
+            record("WARN", ".env contains unfilled placeholders", ", ".join(unfilled))
         else:
-            record("FAIL", ".env present", "neither .env nor .env.example found")
+            record("PASS", ".env values filled", f"{len(example)} key(s) checked")
+    elif example_path.exists():
+        record(
+            "FAIL" if require_env else "WARN",
+            ".env present",
+            "not found" if require_env else "not found; falling back to .env.example (local test mode)",
+        )
+    else:
+        record("FAIL", ".env present", "neither .env nor .env.example found")
+
+    if example_path.exists():
+        secret_keys = [
+            k for k, v in example.items()
+            if k.endswith(("_KEY", "_SECRET", "_TOKEN", "_PASSWORD")) and v and not is_placeholder(v)
+        ]
+        if secret_keys:
+            record("FAIL", ".env.example holds no secret values", f"real-looking value in {', '.join(secret_keys)}")
+        else:
+            record("PASS", ".env.example holds no secret values")
     gitignore = REPO_ROOT / ".gitignore"
     ignored = gitignore.exists() and any(
         line.strip() in (".env", "/.env") for line in gitignore.read_text(encoding="utf-8").splitlines()
@@ -200,6 +224,33 @@ def check_inspect_fixtures() -> None:
             record("PASS" if ok else "FAIL", f"header inspector vs repo schema: {entry['file']}", entry.get("status", ""))
 
 
+def check_compose() -> None:
+    path = REPO_ROOT / "docker-compose.yml"
+    if not path.exists():
+        record("FAIL", "docker-compose.yml present")
+        return
+    text = path.read_text(encoding="utf-8")
+    needed = [
+        "127.0.0.1:9000:9000", "127.0.0.1:9001:9001", "127.0.0.1:3001:3001",
+        "./data/minio", "./data/uptime-kuma", "${MINIO_ROOT_USER}", "${MINIO_ROOT_PASSWORD}",
+    ]
+    missing = [n for n in needed if n not in text]
+    if missing:
+        record("FAIL", "docker-compose.yml: loopback ports, data volumes, credentials from .env", f"missing {missing}")
+    else:
+        record("PASS", "docker-compose.yml: loopback ports, data volumes, credentials from .env")
+
+
+def check_usage_logger() -> None:
+    code, out, err = run_cmd([
+        str(SCRIPTS / "log_ai_usage.py"), "--dry-run", "--model", "claude-haiku-5-5",
+        "--input-tokens", "10", "--output-tokens", "5", "--cost-inr", "0.01",
+    ])
+    data = parse_json(out)
+    ok = code == 0 and data is not None and data.get("dry_run") is True and data.get("written_to") is None
+    record("PASS" if ok else "FAIL", "AI usage logger --dry-run writes nothing", "" if ok else f"exit {code}; {err.strip()[:200]}")
+
+
 def check_dry_runs() -> list[Path]:
     """Run each script and run_engine on fixtures. Return the PENDING files they wrote."""
     jobs = [
@@ -285,6 +336,8 @@ def main(argv: list[str] | None = None) -> int:
     check_repo_paths()
     check_rules_file()
     check_install_script()
+    check_compose()
+    check_usage_logger()
     check_inspect_fixtures()
     pending = check_dry_runs()
     pending += check_full_cycle()

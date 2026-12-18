@@ -76,3 +76,20 @@ def write_pending_proposal(
     path = staging_dir / f"{run_id}_{name}.json"
     path.write_text(json.dumps(record, indent=2, ensure_ascii=False, default=str), encoding="utf-8")
     return path
+
+
+def load_env(path: Path) -> int:
+    """Load KEY=VALUE lines into os.environ. Variables already set are never overridden."""
+    if not path.exists():
+        return 0
+    loaded = 0
+    for raw in path.read_text(encoding="utf-8").splitlines():
+        line = raw.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, _, value = line.partition("=")
+        key = key.strip()
+        if key and key not in os.environ:
+            os.environ[key] = value.strip().strip("\"'")
+            loaded += 1
+    return loaded
