@@ -1,0 +1,40 @@
+{
+  "channel": "amazon_in",
+  "version": "template-0.1",
+  "verified": false,
+  "as_of": null,
+  "_note": "PLACEHOLDER values, not marketplace rates. Replace from the seller fee schedule and mark verified: true only after owner/CA review.",
+  "source": "TODO: Amazon India seller fee schedule (referral by category, closing fee, Easy Ship / FBA weight slabs)",
+  "fee_gst_pct": 18,
+  "commission_pct_by_category": {
+    "default": 15.0,
+    "home appliances": 12.0,
+    "grocery": 10.0
+  },
+  "closing_fee_inr": 20.0,
+  "fixed_fee_inr": 0.0,
+  "collection_fee_inr": 0.0,
+  "shipping_slabs": [
+    {
+      "up_to_kg": 0.5,
+      "inr": 60
+    },
+    {
+      "up_to_kg": 1.0,
+      "inr": 75
+    },
+    {
+      "up_to_kg": 2.0,
+      "inr": 95
+    },
+    {
+      "up_to_kg": 5.0,
+      "inr": 140
+    },
+    {
+      "up_to_kg": 1000.0,
+      "inr": 220
+    }
+  ],
+  "return_penalty_inr": 0.0
+}

@@ -1,0 +1,81 @@
+{
+  "_notes": "product-scout thresholds and compliance keyword rules. Thresholds from owner decision (CLAUDE.md 2A / product-scout). Keywords are a first-pass screen; the CA/compliance owner confirms each flag. Own Storefront gateway matches context.md section 4.",
+  "blended_min_margin_pct": 25.0,
+  "own_storefront_min_margin_pct": 28.0,
+  "own_storefront": {
+    "channel": "own_storefront",
+    "version": "template-0.1",
+    "verified": false,
+    "as_of": null,
+    "_note": "gateway_pct 2.0 + 18% GST is from context.md section 4; shipping slabs are PLACEHOLDER values.",
+    "fee_gst_pct": 18,
+    "gateway_pct": 2.0,
+    "gateway_gst_pct": 18,
+    "commission_pct_by_category": {
+      "default": 0.0
+    },
+    "closing_fee_inr": 0.0,
+    "fixed_fee_inr": 0.0,
+    "collection_fee_inr": 0.0,
+    "shipping_slabs": [
+      {
+        "up_to_kg": 0.5,
+        "inr": 60
+      },
+      {
+        "up_to_kg": 1.0,
+        "inr": 75
+      },
+      {
+        "up_to_kg": 2.0,
+        "inr": 95
+      },
+      {
+        "up_to_kg": 5.0,
+        "inr": 140
+      },
+      {
+        "up_to_kg": 1000.0,
+        "inr": 220
+      }
+    ],
+    "return_penalty_inr": 0.0
+  },
+  "compliance_keywords": {
+    "BIS": [
+      "kettle",
+      "heater",
+      "iron",
+      "charger",
+      "adapter",
+      "helmet",
+      "toy",
+      "electric",
+      "battery",
+      "appliance"
+    ],
+    "FSSAI": [
+      "spice",
+      "masala",
+      "snack",
+      "namkeen",
+      "tea",
+      "coffee",
+      "supplement",
+      "food",
+      "edible",
+      "honey",
+      "oil"
+    ],
+    "LMPC": [
+      "packaged",
+      "net weight",
+      "pack of",
+      "sealed pack",
+      "g pack",
+      "gm pack",
+      "ml pack",
+      "kg pack"
+    ]
+  }
+}

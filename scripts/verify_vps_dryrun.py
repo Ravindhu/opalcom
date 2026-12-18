@@ -355,6 +355,43 @@ def check_dashboard_reports() -> None:
         record("PASS", "dashboard reports placed on workspace", f"{len(REQUIRED_REPORTS)} report(s)")
 
 
+def check_margin_simulator() -> None:
+    """product-scout: rate cards load and stay unverified; the simulator runs on the fixture and writes a PENDING report."""
+    import tempfile
+
+    cards = [REPO_ROOT / "data" / "rate_cards" / n for n in ("amazon_fees.json", "flipkart_fees.json", "meesho_fees.json")]
+    missing = [p.name for p in cards if not p.exists()]
+    if missing:
+        record("FAIL", "product-scout rate cards present", f"missing {missing}")
+    else:
+        unverified = [p.name for p in cards if json.loads(p.read_text(encoding="utf-8")).get("verified") is not True]
+        record("PASS" if len(unverified) == len(cards) else "FAIL", "product-scout rate cards load, verified: false",
+               f"{len(cards)} card(s)")
+
+    with tempfile.TemporaryDirectory(prefix="opalcom-scout-") as tmp:
+        staging = Path(tmp) / "staging"
+        code, out, err = run_cmd([
+            str(SCRIPTS / "margin_simulator.py"), "--dry-run", "--input", str(FIXTURES / "candidates_sample.csv"),
+            "--date", "20261218", "--staging-dir", str(staging),
+        ])
+        data = parse_json(out) or {}
+        ok = code == 0 and data.get("status") == "PENDING" and data.get("candidates") == 5
+        record("PASS" if ok else "FAIL", "margin_simulator --dry-run writes PENDING evaluation",
+               "" if ok else f"exit {code}; {err.strip()[:200]}")
+        if not ok:
+            return
+        report_path = staging / "product_scout_20261218.json"
+        report = json.loads(report_path.read_text(encoding="utf-8")) if report_path.exists() else {}
+        pending_ok = report.get("status") == "PENDING" and report.get("approved_by") is None
+        record("PASS" if pending_ok else "FAIL", "product-scout report is PENDING with no approval",
+               "" if pending_ok else f"status={report.get('status')!r}")
+        unverified_warn = not report.get("rate_cards_verified", True) and bool(report.get("warnings"))
+        record("PASS" if unverified_warn else "FAIL", "product-scout warns while rate cards are unverified")
+        flags = {f["regime"] for r in report.get("results", []) for f in r.get("compliance_flags", [])}
+        record("PASS" if {"BIS", "FSSAI", "LMPC"} <= flags else "FAIL", "product-scout compliance flags (BIS, FSSAI, LMPC)",
+               ", ".join(sorted(flags)))
+
+
 def check_dry_runs() -> list[Path]:
     """Run each script and run_engine on fixtures. Return the PENDING files they wrote."""
     jobs = [
@@ -444,6 +481,7 @@ def main(argv: list[str] | None = None) -> int:
     check_usage_logger()
     check_new_modules()
     check_dashboard_reports()
+    check_margin_simulator()
     check_inspect_fixtures()
     pending = check_dry_runs()
     pending += check_full_cycle()

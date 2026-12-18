@@ -1,0 +1,6 @@
+candidate_id,product_name,category,hsn_code,gst_pct,supplier_landed_cost_inr,packaging_bom_inr,dead_weight_g,length_cm,width_cm,height_cm,target_selling_price_inr,expected_rto_pct,competitor_avg_reviews,estimated_monthly_units
+C-001,Steel Insulated Bottle 1L,Kitchen & Dining,7323,18,180,15,450,30,8,8,799,10,1200,500
+C-002,Electric Kettle 1.5L,Home Appliances,8516,18,420,40,1400,25,18,20,1299,12,800,200
+C-003,Garam Masala Spice 100g Pack,Grocery,0910,5,60,10,130,10,8,4,149,8,300,900
+C-004,Premium Cotton Bedsheet Set,Home Textiles,6302,12,350,30,900,40,30,10,599,15,400,150
+C-005,Adjustable Phone Stand,Accessories,8517,18,40,5,120,10,8,8,349,6,2000,800
