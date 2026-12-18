@@ -1,8 +1,11 @@
 """Pre-run check for a fresh clone or the VPS. Runs dry-run self-tests only.
 
 Checks, in order:
-  1. Python 3.11+ (zoneinfo) and the required modules (openpyxl; pandas is not used).
-  2. .env present (WARN by default; FAIL with --require-env) and .env listed in .gitignore.
+  1. Python 3.11+ and every pin in requirements.txt installed at the pinned version.
+  2. .env present on the VPS; locally falls back to .env.example (WARN, FAIL with --require-env).
+     .env.example must hold no secret values; .env must be listed in .gitignore.
+  2b. No hardcoded VPS path in scripts/, scripts/config/, skills/, CLAUDE.md, context.md (D5);
+      tds_msme_rules.json has the reference-date and agreement keys and ca_verified false.
   3. Dry-run self-tests on the fixtures in scripts/tests/fixtures/:
        sync_flipkart_csv.py, sync_meesho_csv.py, tds_msme_guard.py, run_engine.py
   4. Each script refuses --live with exit code 3.
@@ -18,7 +21,7 @@ Usage:
 from __future__ import annotations
 
 import argparse
-import importlib.util
+import importlib.metadata
 import json
 import os
 import subprocess
@@ -57,23 +60,85 @@ def check_python_and_deps() -> None:
         record("PASS", "python >= 3.11", sys.version.split()[0])
     else:
         record("FAIL", "python >= 3.11", f"found {sys.version.split()[0]}")
-    if importlib.util.find_spec("openpyxl"):
-        record("PASS", "module openpyxl", "needed for XLSX exports")
-    else:
-        record("FAIL", "module openpyxl", "pip install openpyxl")
+
+    req_file = REPO_ROOT / "requirements.txt"
+    if not req_file.exists():
+        record("FAIL", "requirements.txt present")
+        return
+    for raw in req_file.read_text(encoding="utf-8").splitlines():
+        line = raw.split("#", 1)[0].strip()
+        if not line:
+            continue
+        name, _, pinned = line.partition("==")
+        try:
+            installed = importlib.metadata.version(name)
+        except importlib.metadata.PackageNotFoundError:
+            record("FAIL", f"dependency {name}", f"not installed; pip install -r requirements.txt")
+            continue
+        if pinned and installed != pinned:
+            record("FAIL", f"dependency {name}", f"installed {installed}, pinned {pinned}")
+        else:
+            record("PASS", f"dependency {name}", installed)
 
 
 def check_env(require_env: bool) -> None:
-    env_file = REPO_ROOT / ".env"
-    if env_file.exists():
+    """Use .env on the VPS. Locally, fall back to .env.example (WARN) unless --require-env."""
+    if (REPO_ROOT / ".env").exists():
         record("PASS", ".env present")
     else:
-        record("FAIL" if require_env else "WARN", ".env present", "not found; required on the VPS")
+        example = REPO_ROOT / ".env.example"
+        if example.exists():
+            record(
+                "FAIL" if require_env else "WARN",
+                ".env present",
+                "not found; falling back to .env.example (local test mode)" if not require_env else "not found",
+            )
+            secret_lines = [
+                line for line in example.read_text(encoding="utf-8").splitlines()
+                if line.split("=", 1)[0].strip().endswith(("_KEY", "_SECRET", "_TOKEN", "_PASSWORD"))
+                and "=" in line and line.split("=", 1)[1].strip()
+            ]
+            record("FAIL" if secret_lines else "PASS", ".env.example holds no secret values",
+                   f"{len(secret_lines)} secret line(s) with values" if secret_lines else "")
+        else:
+            record("FAIL", ".env present", "neither .env nor .env.example found")
     gitignore = REPO_ROOT / ".gitignore"
     ignored = gitignore.exists() and any(
         line.strip() in (".env", "/.env") for line in gitignore.read_text(encoding="utf-8").splitlines()
     )
     record("PASS" if ignored else "FAIL", ".env listed in .gitignore")
+
+
+def check_repo_paths() -> None:
+    """Runtime code, configs, skills and the rule files must not hardcode the VPS path (D5)."""
+    needle = "/opt/" + "ecommerce-brain"  # split so this file does not match itself
+    targets = list((SCRIPTS).rglob("*.py")) + list((SCRIPTS / "config").rglob("*.json"))
+    targets += list((REPO_ROOT / "skills").rglob("SKILL.md"))
+    targets += [REPO_ROOT / "CLAUDE.md", REPO_ROOT / "context.md"]
+    hits = []
+    for path in targets:
+        if path.name == "verify_vps_dryrun.py" or not path.exists():
+            continue
+        if needle in path.read_text(encoding="utf-8"):
+            hits.append(str(path.relative_to(REPO_ROOT)))
+    if hits:
+        record("FAIL", "no hardcoded VPS path in runtime code, configs, skills, rule files", ", ".join(hits))
+    else:
+        record("PASS", "no hardcoded VPS path in runtime code, configs, skills, rule files")
+
+
+def check_rules_file() -> None:
+    rules = json.loads((SCRIPTS / "config" / "tds_msme_rules.json").read_text(encoding="utf-8"))
+    required = ("reference_date_field", "agreement_days_limit", "no_agreement_days_limit")
+    missing = [k for k in required if k not in rules]
+    if missing:
+        record("FAIL", "tds_msme_rules.json keys", f"missing {missing}")
+    else:
+        record("PASS", "tds_msme_rules.json keys", f"{rules['agreement_days_limit']}/{rules['no_agreement_days_limit']} days")
+    if rules.get("ca_verified") is False:
+        record("PASS", "ca_verified is false (CA sign-off pending)")
+    else:
+        record("FAIL", "ca_verified is false (CA sign-off pending)", f"found {rules.get('ca_verified')!r}")
 
 
 def check_dry_runs() -> list[Path]:
@@ -158,6 +223,8 @@ def main(argv: list[str] | None = None) -> int:
 
     check_python_and_deps()
     check_env(args.require_env)
+    check_repo_paths()
+    check_rules_file()
     pending = check_dry_runs()
     check_live_refused()
     check_pending_files(pending)

@@ -98,7 +98,7 @@
 ---
 
 ## 6. Marketplace Rate-Card & SLA Benchmarks
-* **Rate-Card Drift Alert Threshold:** Flag any weekly settlement fee or shipping weight-slab charge deviating by `> 1.5%` from `/opt/ecommerce-brain/data/rate_cards/`.
+* **Rate-Card Drift Alert Threshold:** Flag any weekly settlement fee or shipping weight-slab charge deviating by `> 1.5%` from `data/rate_cards/`.
 * **Claim Submission Deadlines (Alert 12 Hours Prior):**
   * Amazon Safe-T Claim Window: `48–72 hours` from return receipt
   * Flipkart Seller Protection Fund (SPF): `72 hours` from return delivery

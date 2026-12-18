@@ -1,0 +1,3 @@
+# Pinned runtime dependencies for the MVP scripts (AGENTS.md §8).
+# Standard library only everywhere else. pandas is not used.
+openpyxl==3.1.5
