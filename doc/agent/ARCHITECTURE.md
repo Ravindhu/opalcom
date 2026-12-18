@@ -31,7 +31,7 @@
 | Support desk | Chatwoot | Self-hosted; channel inbox for WhatsApp and email |
 | Monitoring | Uptime Kuma | Self-hosted; pings and alerts |
 | Backups | `bench backup` + `rclone` to Backblaze B2 or S3 | Encrypted, off-site |
-| AI | Claude Code CLI with `CLAUDE.md` and `SKILL.md` playbooks; Anthropic API via `ai_cost_governor.py` | Routine work on Haiku; audits on Sonnet or Opus |
+| AI | Claude Code CLI with `CLAUDE.md` and `SKILL.md` playbooks; Anthropic API via `ai_cost_governor.py` | `claude-haiku-5-5` for routine parsing and digests; `claude-sonnet-5-5` for standard operations; `claude-opus-5-5` for deep tax, CFO and legal audit (`context.md` §5, D6 resolved) |
 | Alerts & digest | Telegram Bot (primary); WhatsApp Business API (COD and customer messages) | Telegram is free and reliable for the owner digest |
 | Language for custom code | Python for scripts and Frappe apps | One language across the stack |
 

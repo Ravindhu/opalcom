@@ -42,7 +42,7 @@ If two sources conflict and the conflict affects money, tax, pricing or filings,
 These come from `CLAUDE.md` §2 and are repeated here so they are not missed.
 
 - **Dry-run first.** Any script that changes prices, stock, listings, coupons, POs, accounting entries or bank batches runs in `--dry-run` first and writes a diff to `data/staging_approvals/`.
-- **Approval gate.** A live write requires an `APPROVED` record in `AI Proposed Changes`. No exceptions for "small" changes unless the owner has confirmed D8.
+- **Approval gate.** Auto-staged changes (±2% price adjustments, POs under ₹15,000) create `PENDING` records only (D8, resolved). A live write requires an `APPROVED` record in `AI Proposed Changes`. There are no exceptions for "small" changes.
 - **Deal locks.** Never change the selling price or add a stackable discount to an Item where `custom_campaign_deal_lock = 1`.
 - **Margin floor.** Reject any change that takes net contribution margin below `custom_min_margin_pct`. Check at proposal time and again at apply time.
 - **Filed periods.** Never modify, cancel or backdate a document in a filed GST period or a closed accounting month.

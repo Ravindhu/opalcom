@@ -196,7 +196,7 @@ For each integration: purpose, authentication, operations used, and failure hand
 
 - **Purpose:** AI reasoning for skills and scripts that need it.
 - **Auth:** API key in environment; never sent to clients.
-- **Routing:** `ai_cost_governor.py` picks the model by task class (routine → Haiku; audit and CFO → Sonnet or Opus) per `CLAUDE.md` §B.
+- **Routing:** `ai_cost_governor.py` picks the model by task class (routine parsing and digests → `claude-haiku-5-5`; standard operations → `claude-sonnet-5-5`; deep tax, CFO and legal audit → `claude-opus-5-5`) per `CLAUDE.md` §2B.
 - **Budget:** checked before each batch; halts at 85% of cap; daily spend logged in `usage_log.json` and `AI Run Log`.
 - **Data:** minimised per `DATABASE.md` §7.
 

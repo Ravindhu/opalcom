@@ -1,10 +1,19 @@
 # context.md — Company Profile, Brand Context & Operational Parameters
 
-> **Note:** Update placeholder values (`[REPLACE_...]`) with your exact company credentials before switching scripts from `--dry-run` to live production.
+> **Note:** Update placeholder values (`[REPLACE_...]`) and confirm Decision Gates (`D1`, `D4`, `D6`, `D8`, `D9`) before switching scripts from `--dry-run` to live production.
 
 ---
 
-## 1. Company & Legal Entity Profile
+## 1. Build Gate & Decision Log (Pre-Phase 2 Sign-Off)
+* **D1 (MVP Scope Cut — 5 Core Revenue & Compliance Modules First):** `[CONFIRMED / ADJUSTED: Core Order & Multi-Channel Inventory Sync, Barcode Wave-Picking & Packaging BOM, Multi-State GST & Settlement Reconciliation, Margin/Price & Deal-Lock Guard, Daily CEO Digest & AI Cost Governor]`
+* **D4 (Flipkart API Access Status):** `[REPLACE: Self-Seller API Registered on Seller APIs Developer Admin Portal (App ID & Secret active) / Bulk XLSX Fallback Only]`
+* **D6 (Current Anthropic Model Lineup):** Updated to `claude-haiku-5-5`, `claude-sonnet-5-5`, and `claude-opus-5-5` (see Section 4).
+* **D8 (Approval Gate Policy):** Resolved — all automated price adjustments (`±2%`) and restock POs (`< ₹15,000`) create **`PENDING` draft records** in `AI Proposed Changes` for 1-click promoter approval; zero silent live mutations.
+* **D9 (CA Tax Sign-Off):** `[PENDING CA SIGN-OFF]` — Tax rates, turnover thresholds, E-Way Bill limits, and retention schedules below are structural defaults awaiting Chartered Accountant confirmation.
+
+---
+
+## 2. Company & Legal Entity Profile
 * **Company Legal Name:** `[REPLACE_COMPANY_LEGAL_NAME]`
 * **Entity Type:** `[REPLACE: One Person Company (OPC) / Private Limited / Sole Proprietorship]`
 * **Promoter / Director:** `[REPLACE_PROMOTER_NAME]` (Single Promoter)
@@ -13,7 +22,7 @@
 * **Active Catalog Cap:** **30 Active SKUs** (Strict 1-In, 1-Out replacement rule via `product-scout`)
 * **Chartered Accountant (CA) Contact:** `[REPLACE_CA_NAME_EMAIL]`
 
-### Statutory & Tax Identifiers
+### Statutory & Tax Identifiers (Subject to D9 CA Verification)
 * **PAN:** `[REPLACE_COMPANY_PAN]`
 * **TAN (for 194C/194J TDS):** `[REPLACE_COMPANY_TAN]`
 * **Primary GSTIN (Tamil Nadu - 33):** `[REPLACE_33_PRIMARY_GSTIN]`
@@ -21,16 +30,16 @@
   * Karnataka (29): `[REPLACE_29_GSTIN_OR_NA]`
   * Maharashtra (27): `[REPLACE_27_GSTIN_OR_NA]`
   * Haryana (06): `[REPLACE_06_GSTIN_OR_NA]`
-* **E-Way Bill Thresholds:**
+* **E-Way Bill Thresholds (Verify with CA):**
   * Interstate Transfers / B2B Sales: `₹50,000`
   * Intra-State (Tamil Nadu): `₹1,00,000`
-* **ESIC / EPF Headcount Watch (Tamil Nadu):**
+* **ESIC / EPF Headcount Watch (Tamil Nadu — Verify with CA):**
   * ESIC Threshold: `10 employees` (Alert at 8 staff)
   * EPF Threshold: `20 employees` (Alert at 17 staff)
 
 ---
 
-## 2. Brand Identity & Copywriting Voice
+## 3. Brand Identity & Copywriting Voice
 * **Brand Name:** `[REPLACE_BRAND_NAME]`
 * **Own Online Store URL:** `https://[REPLACE_STORE_DOMAIN]`
 * **Brand Positioning:** `[REPLACE: e.g., Durable, thoughtfully engineered everyday home & utility essentials built for Indian households]`
@@ -43,14 +52,14 @@
 
 ---
 
-## 3. Financial, Margin & Working Capital Thresholds
+## 4. Financial, Margin & Staging Thresholds
 * **Minimum Net Contribution Margin Floor (Live SKUs):** `25%` (after COGS, Packaging BOM, marketplace referral/closing fees, shipping, coupon/discount burn, and expected RTO cost)
 * **Minimum Net Margin for New Product Candidates (`product-scout`):** `28%` (with a `15%–25%` category RTO buffer)
 * **Maximum Allowed Promo / Coupon Stack Discount:** `15%` off MRP (never stackable with `Campaign / Deal Lock` items)
-* **Auto-Approve Thresholds (Founder Time-Protection):**
-  * Price adjustments within `±2%` that keep net margin `>= 28%`: **Auto-Stage / Fast-Track**
-  * Restock POs under `₹15,000` for Top-5 Hero SKUs: **Auto-Draft for 1-Click Approval**
-  * POs `> ₹15,000`, new product sourcing, AP payment batches & price drops `> 2%`: **Mandatory Human Approval**
+* **Fast-Track Staging Thresholds (Creates `PENDING` Approval Records Only — D8):**
+  * Price adjustments within `±2%` that keep net margin `>= 28%`: **Stage as `PENDING` (Fast-Track Batch)**
+  * Restock POs under `₹15,000` for Top-5 Hero SKUs: **Stage as `PENDING` Draft PO**
+  * POs `> ₹15,000`, new product sourcing, AP payment batches & price drops `> 2%`: **Stage as `PENDING` (Detailed Review Required)**
 
 ### Banking, Overdraft (OD/CC) & Payment Gateways
 * **Primary Bank & OD/CC Account:** `[REPLACE_BANK_NAME]` — Sanctioned Limit: `₹[REPLACE_OD_LIMIT]`
@@ -64,7 +73,7 @@
 
 ---
 
-## 4. Infrastructure, Warehouses & API Endpoints
+## 5. Infrastructure, Warehouses & API Endpoints
 * **ERPNext Production URL:** `https://erp.[REPLACE_STORE_DOMAIN]`
 * **ERPNext Staging Sandbox URL:** `https://staging.[REPLACE_STORE_DOMAIN]`
 * **MinIO Endpoint & Buckets:** `https://media.[REPLACE_STORE_DOMAIN]`
@@ -80,14 +89,15 @@
   * Amazon Easy Ship / Self-Ship: `2:00 PM IST`
   * Flipkart Ekart / FBF: `4:00 PM IST`
   * Own Webstore / Meesho (Shiprocket/Delhivery): `5:00 PM IST`
-* **AI Cost Governor Limits (`ai_cost_governor.py`):**
+* **AI Cost Governor Limits (`ai_cost_governor.py` — Updated Current Lineup D6):**
   * Daily API Spend Cap: `₹150/day` (~$1.75/day)
-  * Routine Tasks Model: `claude-haiku-4-5`
-  * Audit / CFO / Legal Tasks Model: `claude-sonnet-4-6`
+  * Routine Parsing / Formatting Model: `claude-haiku-5-5`
+  * Standard Operations / Reconciliation Model: `claude-sonnet-5-5`
+  * Deep Tax / CFO / Legal Audit Model: `claude-opus-5-5`
 
 ---
 
-## 5. Marketplace Rate-Card & SLA Benchmarks
+## 6. Marketplace Rate-Card & SLA Benchmarks
 * **Rate-Card Drift Alert Threshold:** Flag any weekly settlement fee or shipping weight-slab charge deviating by `> 1.5%` from `/opt/ecommerce-brain/data/rate_cards/`.
 * **Claim Submission Deadlines (Alert 12 Hours Prior):**
   * Amazon Safe-T Claim Window: `48–72 hours` from return receipt
