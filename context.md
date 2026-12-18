@@ -10,6 +10,16 @@
 * **D6 (Current Anthropic Model Lineup):** Updated to `claude-haiku-5-5`, `claude-sonnet-5-5`, and `claude-opus-5-5` (see Section 4).
 * **D8 (Approval Gate Policy):** Resolved — all automated price adjustments (`±2%`) and restock POs (`< ₹15,000`) create **`PENDING` draft records** in `AI Proposed Changes` for 1-click promoter approval; zero silent live mutations.
 * **D9 (CA Tax Sign-Off):** `[PENDING CA SIGN-OFF]` — Tax rates, turnover thresholds, E-Way Bill limits, and retention schedules below are structural defaults awaiting Chartered Accountant confirmation.
+* **Dashboard, Media & Export Rules (CONFIRMED 2026-12-18, owner):**
+  * **Today's Net Orders:** Sales Order, `docstatus = 1`, `status` not in (`Cancelled`, `Closed`), `transaction_date = Today`.
+  * **MSME invoices aged 30–45 days:** Purchase Invoice, `docstatus = 1`, `outstanding_amount > 0`, supplier `custom_msme_type` in (`Micro`, `Small`). `Medium` is flagged separately for CA review. This card needs a server script (supplier join); it is not a plain Number Card yet.
+  * **Overdue Dispatch SLAs:** Sales Order, `docstatus = 1`, `per_delivered < 100`, `delivery_date <= Today`.
+  * **Net Margin chart:** billed item amount − `valuation_rate` + allocated channel/RTO costs. Needs a script report.
+  * **GST vs ITC chart:** `Sales Taxes and Charges` (liability) vs `Purchase Taxes and Charges` (ITC). Needs a script report; CA to confirm (D9).
+  * **Custom fields:** `setup_promoter_dashboard.py --apply` checks `Sales Order.custom_channel`, `Supplier.custom_msme_type`, `Supplier.custom_udyam_no` and `Item.custom_campaign_deal_lock`, and creates any that are missing.
+  * **Web image (WebP):** 1200×1200 px, under 250 KB.
+  * **Flipkart image (JPEG):** 1500×1500 px, under 5 MB.
+  * **Bulk XLSX (Flipkart, Meesho):** `verified: false`. Warnings stay on until real portal templates are placed in `data/imports/samples/` and inspected.
 
 ---
 

@@ -4,9 +4,9 @@ Input:  data/media_raw/<SKU>/*.jpg|jpeg|png|webp   (sorted by file name; the fir
 Output (per SKU):
   <SKU>_amazon_main.jpg       2000x2000 sRGB JPEG, #FFFFFF padding, < 5 MB
   amazon_gallery_NN.jpg       2000x2000 sRGB JPEG, #FFFFFF padding, one per extra raw image (max 8)
-  <SKU>_flipkart_1.jpg        1500x1500 sRGB JPEG, #FFFFFF padding
+  <SKU>_flipkart_1.jpg        1500x1500 sRGB JPEG, #FFFFFF padding, < 5 MB   (confirmed 2026-12-18)
   <SKU>_meesho_1.jpg          1080x1080 sRGB JPEG, < 1 MB
-  <SKU>_web_1.webp            1200x1200 WebP, < 250 KB   (size is an assumption; owner to confirm)
+  <SKU>_web_1.webp            1200x1200 WebP, < 250 KB   (confirmed 2026-12-18)
 
 Upload: MinIO bucket opalcom-media, keys skus/<SKU>/<file>. Credentials come from .env
 (MINIO_ENDPOINT, MINIO_ROOT_USER, MINIO_ROOT_PASSWORD). Placeholders are refused.
@@ -52,7 +52,7 @@ class Spec:
 
 
 SPEC_AMAZON = Spec("amazon_main", 2000, "JPEG", 5 * 1024 * 1024)
-SPEC_FLIPKART = Spec("flipkart_1", 1500, "JPEG", None)
+SPEC_FLIPKART = Spec("flipkart_1", 1500, "JPEG", 5 * 1024 * 1024)  # confirmed 2026-12-18: 1500px, under 5 MB
 SPEC_MEESHO = Spec("meesho_1", 1080, "JPEG", 1024 * 1024)
 SPEC_WEB = Spec("web_1", 1200, "WEBP", 250 * 1024)
 

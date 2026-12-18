@@ -139,6 +139,12 @@ class ListingTests(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertEqual(dry["approved_skus"], ["A-1"])
         self.assertEqual(dry["amazon_sp_api_push"], "NOT_IMPLEMENTED")
+        self.assertFalse(dry["verified"])
+        self.assertIn("UNVERIFIED", dry["warning"])
+
+    def test_confirmed_media_limits(self):
+        self.assertEqual((media.SPEC_FLIPKART.size, media.SPEC_FLIPKART.max_bytes), (1500, 5 * 1024 * 1024))
+        self.assertEqual((media.SPEC_WEB.size, media.SPEC_WEB.max_bytes), (1200, 250 * 1024))
 
     def test_edit_after_approval_is_rejected(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -173,15 +179,20 @@ class UsageLockTests(unittest.TestCase):
 
 
 class FakeErp:
-    def __init__(self, existing_doctypes):
+    def __init__(self, existing_doctypes, existing_docs=()):
         self.existing = set(existing_doctypes)
+        self.docs = set(existing_docs)
         self.saved = []
 
     def doctype_exists(self, dt):
         return dt in self.existing
 
+    def get_doc(self, dt, name):
+        return {"name": name} if (dt, name) in self.docs else None
+
     def save_doc(self, dt, doc):
         self.saved.append((dt, doc["name"]))
+        self.docs.add((dt, doc["name"]))
         return {"name": doc["name"]}
 
 
@@ -207,11 +218,28 @@ class DashboardTests(unittest.TestCase):
         self.assertEqual(result["status"], "REFUSED")
         self.assertEqual(fake.saved, [])
 
-    def test_apply_upserts_everything_when_doctypes_exist(self):
+    def test_apply_creates_missing_custom_fields_and_skips_present_ones(self):
+        plan = dash.build_plan()
+        present = (("Custom Field", plan["custom_fields"][0]["name"]),)
+        fake = FakeErp(existing_doctypes=dash.REQUIRED_DOCTYPES, existing_docs=present)
+        result = dash.apply_plan(plan, fake)
+        actions = {c["name"]: c["action"] for c in result["custom_fields"]}
+        self.assertEqual(actions[plan["custom_fields"][0]["name"]], "present")
+        self.assertEqual(sum(1 for dt, _ in fake.saved if dt == "Custom Field"), 3)
+
+    def test_apply_upserts_buildable_docs_only(self):
         fake = FakeErp(existing_doctypes=dash.REQUIRED_DOCTYPES)
         result = dash.apply_plan(dash.build_plan(), fake)
         self.assertEqual(result["status"], "APPLIED")
-        self.assertEqual(len(fake.saved), 8)
+        dashboard_saves = [dt for dt, _ in fake.saved if dt != "Custom Field"]
+        # 3 buildable number cards + 1 buildable chart + 1 workspace; NEEDS_SCRIPT items are not saved
+        self.assertEqual(len(dashboard_saves), 5)
+
+    def test_needs_script_items_are_not_on_workspace(self):
+        ws = next(d for d in dash.build_plan()["docs"] if d["doctype"] == "Workspace")["body"]
+        names = [c["number_card_name"] for c in ws["number_cards"]]
+        self.assertNotIn("MSME Invoices Aged 30-45 Days", names)
+        self.assertEqual([c["chart_name"] for c in ws["charts"]], ["Channel-Wise Daily Sales (last 30 days)"])
 
     def test_client_refuses_placeholder_credentials(self):
         with self.assertRaises(ErpError):

@@ -44,6 +44,11 @@ TITLE_MAX = 150
 BACKEND_MAX_BYTES = 249
 DESCRIPTION_MAX = 1500
 EXIT_REFUSED = 3
+TEMPLATE_SAMPLES_DIR = REPO_ROOT / "data" / "imports" / "samples"
+EXPORT_WARNING = (
+    "Flipkart and Meesho bulk XLSX layouts are UNVERIFIED (verified: false). Do not upload them until the real "
+    "portal bulk-upload templates are placed in data/imports/samples/ and inspected."
+)
 
 ALLOWED_OUTPUT_KEYS = {"title", "bullets", "backend_keywords", "description"}
 
@@ -312,8 +317,14 @@ def publish_approved(staging_dir: Path, dry_run: bool) -> tuple[int, dict]:
         }
     approved, rejected = load_approved(staging_dir)
     exports = write_exports(approved, staging_dir / "exports") if approved else []
+    samples = sorted(p.name for p in TEMPLATE_SAMPLES_DIR.glob("*")) if TEMPLATE_SAMPLES_DIR.is_dir() else []
+    print(f"WARNING: {EXPORT_WARNING}", file=sys.stderr)
     return 0, {
         "mode": "dry-run",
+        "verified": False,
+        "warning": EXPORT_WARNING,
+        "template_samples_found": samples,
+        "template_samples_inspected": False,
         "approved_count": len(approved),
         "approved_skus": [r["sku"] for r in approved],
         "rejected": rejected,
