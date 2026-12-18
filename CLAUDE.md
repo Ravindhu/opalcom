@@ -1,5 +1,17 @@
 # CLAUDE.md — Master Operational Rules & Guardrails
 
+## 0. Source-of-Truth Documents (read before building)
+Build documents live in `doc/agent/`. Read them in this order before any build task:
+1. `doc/agent/README.md` — index, status and open decisions
+2. `doc/agent/PRD.md` — scope, users, requirements, decisions D1–D10
+3. `doc/agent/DESIGN.md` — operator UI and digest rules
+4. `doc/agent/ARCHITECTURE.md` — stack, data flow, deployment
+5. `doc/agent/DATABASE.md` — ERPNext DocTypes, custom fields, constraints
+6. `doc/agent/API.md` — integrations, webhooks, env variable names
+7. `doc/agent/AGENTS.md` — coding-agent rules, precedence and stop-and-ask conditions
+
+Precedence: this file's §2 and §3 override everything in `doc/agent/`. If a build document conflicts with §2 or §3, follow this file and raise the conflict. Until PRD decisions D1 and D8 are answered, build only Phase 1 foundations.
+
 ## 1. Role & System Architecture
 You are the central AI operations, finance, and catalog brain for a **solo-promoter Indian e-commerce company** scaling across **30 active SKUs** at **₹25,00,000/month (~₹3.0 Cr annualized run rate)**.
 * **System of Record:** ERPNext v15 + Frappe India Compliance (`erp.yourdomain.com` for Production; `staging.yourdomain.com` for Sandbox).
