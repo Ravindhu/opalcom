@@ -8,8 +8,9 @@ Standard schema (matches ai_cost_governor.py):
 Code that makes a model call imports record_call() and passes the cost it computed.
 There is no price table in the repo yet, so the caller supplies cost_inr. Do not guess prices.
 
-Writes are atomic (temp file, then os.replace). Concurrent writers are not locked: the
-daily cron and a manual run must not write at the same moment.
+Writes are atomic (temp file, then os.replace). Each record_call() holds an exclusive
+fcntl lock on data/usage_log.lock across the read, modify and write, so concurrent writers
+(the daily cron and a manual run) never lose entries. The lock is advisory and POSIX only.
 
 Usage:
   python3 scripts/log_ai_usage.py --model claude-haiku-5-5 --input-tokens 1200 --output-tokens 300 --cost-inr 0.42 [--dry-run]
@@ -17,6 +18,8 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import contextlib
+import fcntl
 import json
 import os
 import sys
@@ -48,6 +51,19 @@ def save_log(path: Path, log: dict) -> None:
     except BaseException:
         Path(tmp).unlink(missing_ok=True)
         raise
+
+
+@contextlib.contextmanager
+def usage_lock(usage_path: Path):
+    """Exclusive lock held for the whole read-modify-write of the usage log."""
+    usage_path.parent.mkdir(parents=True, exist_ok=True)
+    lock_path = usage_path.parent / "usage_log.lock"
+    with open(lock_path, "a+") as fh:
+        fcntl.flock(fh.fileno(), fcntl.LOCK_EX)
+        try:
+            yield
+        finally:
+            fcntl.flock(fh.fileno(), fcntl.LOCK_UN)
 
 
 def make_call(model: str, input_tokens: int, output_tokens: int, cost_inr: Decimal, when: datetime) -> dict:
@@ -93,12 +109,16 @@ def record_call(
         raise ValueError(f"cost_inr is not a number: {cost_inr!r}") from exc
     when = when or now_ist()
     day = when.date().isoformat()
-    log = load_log(usage_path)
     call = make_call(model, input_tokens, output_tokens, cost, when)
-    entry = add_call(log.get(day, {}), call)
-    log[day] = entry
-    if not dry_run:
-        save_log(usage_path, log)
+    if dry_run:
+        log = load_log(usage_path)
+        entry = add_call(log.get(day, {}), call)
+    else:
+        with usage_lock(usage_path):
+            log = load_log(usage_path)
+            entry = add_call(log.get(day, {}), call)
+            log[day] = entry
+            save_log(usage_path, log)
     return {
         "dry_run": dry_run,
         "written_to": None if dry_run else str(usage_path),

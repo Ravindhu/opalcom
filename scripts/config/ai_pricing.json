@@ -1,0 +1,7 @@
+{
+  "_notes": "Model prices for cost logging. Leave a value null until the owner confirms it from the Anthropic price page. optimize_listing.py refuses LIVE model calls while any value is null (fail closed). Dry runs make no model calls and do not need prices.",
+  "usd_inr": null,
+  "models": {
+    "claude-sonnet-5-5": {"input_usd_per_mtok": null, "output_usd_per_mtok": null}
+  }
+}

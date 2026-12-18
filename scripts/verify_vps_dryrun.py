@@ -251,6 +251,68 @@ def check_usage_logger() -> None:
     record("PASS" if ok else "FAIL", "AI usage logger --dry-run writes nothing", "" if ok else f"exit {code}; {err.strip()[:200]}")
 
 
+def check_new_modules() -> None:
+    """Dry-run self-tests for media, listing and dashboard scripts. All output goes to temp folders."""
+    import json as _json
+    import tempfile
+
+    with tempfile.TemporaryDirectory(prefix="opalcom-verify-") as tmp:
+        tmp_path = Path(tmp)
+        try:
+            from PIL import Image
+
+            raw = tmp_path / "raw" / "VERIFY-1"
+            raw.mkdir(parents=True)
+            Image.new("RGB", (640, 480), (10, 120, 200)).save(raw / "a.png")
+        except Exception as exc:  # noqa: BLE001 - report class only
+            record("FAIL", "media fixture", f"could not build test image: {type(exc).__name__}")
+            return
+
+        code, out, err = run_cmd([
+            str(SCRIPTS / "media_pipeline.py"), "--dry-run", "--sku", "VERIFY-1",
+            "--raw-dir", str(tmp_path / "raw"), "--preview-dir", str(tmp_path / "preview"),
+        ])
+        data = parse_json(out) or {}
+        ok = code == 0 and data.get("mode") == "dry-run" and (tmp_path / "preview" / "VERIFY-1" / "manifest.json").exists()
+        record("PASS" if ok else "FAIL", "media_pipeline --dry-run writes previews, uploads nothing",
+               "" if ok else f"exit {code}; {err.strip()[:200]}")
+
+        specs = tmp_path / "specs.json"
+        specs.write_text(_json.dumps([{"sku": "VERIFY-1", "product_name": "Test Bottle", "facts": ["Holds 1 litre"],
+                                       "keywords": ["bottle"], "deal_lock": 0, "min_margin_pct": "10",
+                                       "current_price": "499", "unit_cost": "200"}]), encoding="utf-8")
+        staging = tmp_path / "staging"
+        code, out, err = run_cmd([
+            str(SCRIPTS / "optimize_listing.py"), "--dry-run", "--specs", str(specs), "--staging-dir", str(staging),
+        ])
+        rec_path = staging / "listings_VERIFY-1.json"
+        status_ok = rec_path.exists() and _json.loads(rec_path.read_text(encoding="utf-8")).get("status") == "PENDING"
+        ok = code == 0 and status_ok
+        record("PASS" if ok else "FAIL", "optimize_listing --dry-run stages PENDING, no model call",
+               "" if ok else f"exit {code}; {err.strip()[:200]}")
+
+        code, out, err = run_cmd([str(SCRIPTS / "optimize_listing.py"), "--publish-approved", "--staging-dir", str(staging)])
+        ok = code == 3
+        record("PASS" if ok else "FAIL", "optimize_listing live publish refused (exit 3)",
+               "" if ok else f"exit {code}")
+
+        code, out, err = run_cmd([
+            str(SCRIPTS / "optimize_listing.py"), "--publish-approved", "--dry-run", "--staging-dir", str(staging),
+        ])
+        data = parse_json(out) or {}
+        ok = code == 0 and data.get("amazon_sp_api_push") == "NOT_IMPLEMENTED" and data.get("approved_count") == 0
+        record("PASS" if ok else "FAIL", "optimize_listing --publish-approved --dry-run exports approved only",
+               "" if ok else f"exit {code}; {err.strip()[:200]}")
+
+        code, out, err = run_cmd([
+            str(SCRIPTS / "setup_promoter_dashboard.py"), "--dry-run", "--plan-out", str(tmp_path / "plan.json"),
+        ])
+        data = parse_json(out) or {}
+        ok = code == 0 and data.get("mode") == "dry-run" and data.get("erp_calls") == 0
+        record("PASS" if ok else "FAIL", "setup_promoter_dashboard --dry-run makes no ERP calls",
+               "" if ok else f"exit {code}; {err.strip()[:200]}")
+
+
 def check_dry_runs() -> list[Path]:
     """Run each script and run_engine on fixtures. Return the PENDING files they wrote."""
     jobs = [
@@ -338,6 +400,7 @@ def main(argv: list[str] | None = None) -> int:
     check_install_script()
     check_compose()
     check_usage_logger()
+    check_new_modules()
     check_inspect_fixtures()
     pending = check_dry_runs()
     pending += check_full_cycle()

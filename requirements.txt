@@ -1,3 +1,4 @@
-# Pinned runtime dependencies for the MVP scripts (AGENTS.md §8).
-# Standard library only everywhere else. pandas is not used.
+# Pinned runtime dependencies (AGENTS.md §8). Standard library only otherwise.
 openpyxl==3.1.5
+Pillow==13.0.0
+boto3==1.45.3

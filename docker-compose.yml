@@ -3,7 +3,8 @@
 # Credentials come from .env (see .env.example). Data persists in ./data/ (gitignored).
 services:
   minio:
-    image: minio/minio:RELEASE.2024-01-16T16-07-38Z
+    # Tag confirmed on Docker Hub (alpine/minio tags page, checked 2026-12-18).
+    image: alpine/minio:RELEASE.2025-10-15T17-29-55Z
     command: server /data --console-address ":9001"
     restart: unless-stopped
     environment:
@@ -16,7 +17,8 @@ services:
       - ./data/minio:/data
 
   uptime-kuma:
-    image: louislam/uptime-kuma:1
+    # 2.5.1 is the newest 2.x tag confirmed on Docker Hub. 2.5.13 was not visible there; re-check before bumping.
+    image: louislam/uptime-kuma:2.5.1
     restart: unless-stopped
     ports:
       - "127.0.0.1:3001:3001"
