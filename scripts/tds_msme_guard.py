@@ -8,17 +8,24 @@ Dry-run only. Writes PENDING proposals: TDS_CHALLAN and AP_BATCH.
 Input CSV columns
   required: invoice_no, invoice_date (YYYY-MM-DD), taxable_amount, gross_amount
   optional: supplier, msme_type (Micro|Small|Medium|Non-MSME), tds_section (194C|194J|NONE),
-            payee_type (INDIVIDUAL_HUF|OTHER), paid_date (YYYY-MM-DD; blank = unpaid)
+            payee_type (INDIVIDUAL_HUF|OTHER), paid_date (YYYY-MM-DD; blank = unpaid),
+            acceptance_date (YYYY-MM-DD; reference date for MSME days, else invoice_date),
+            written_agreement (YES|NO; blank = NO, so the 15-day limit applies)
 
 Logic
   - TDS is computed on taxable_amount for each invoice with tds_section != NONE.
   - TDS is counted in the month of paid_date (deduction at payment). Unpaid TDS is an estimate.
   - Challan for month M: ready-by 3rd of M+1 (internal), due 7th of M+1.
     March deductions: due 30 April (CA to confirm).
-  - Unpaid invoices are ordered: Micro/Small first (oldest first), then Medium
-    (flagged for CA review because 43B(h) covers medium enterprises too), then others.
+  - Unpaid invoices are ordered: Micro/Small first (oldest first). Medium and Non-MSME
+    share the next rank, oldest first. Medium is flagged for CA review and is not
+    auto-prioritised.
+  - Days outstanding run from the reference date: acceptance_date if present, else invoice_date.
   - MSME status by days outstanding (thresholds in config/tds_msme_rules.json):
     WITHIN_TERMS < 35 <= APPROACHING < 40 <= PRIORITY_NOW < 45 <= BREACH.
+  - Legal payment limit (MSMED Act, CA to confirm): 45 days with a written agreement,
+    15 days without. Items past their limit get legal_limit_exceeded = true.
+  - Output carries a warning while config/tds_msme_rules.json has ca_verified = false.
 
 Usage:
   python3 tds_msme_guard.py --input data/imports/payables.csv [--as-of 2026-12-18] [--staging-dir DIR]
@@ -38,7 +45,8 @@ from common import DEFAULT_STAGING_DIR, TWO_PLACES, new_run_id, now_ist, parse_m
 HERE = Path(__file__).resolve().parent
 DEFAULT_RULES = HERE / "config" / "tds_msme_rules.json"
 REQUIRED_COLUMNS = ["invoice_no", "invoice_date", "taxable_amount", "gross_amount"]
-CLASS_RANK = {"MSME_43BH": 0, "MEDIUM_CA_REVIEW": 1, "OTHER": 2}
+# Medium shares the rank with OTHER: flagged for CA review, never auto-prioritised.
+CLASS_RANK = {"MSME_43BH": 0, "MEDIUM_CA_REVIEW": 1, "OTHER": 1}
 
 
 def parse_iso(value: str) -> date:
@@ -88,6 +96,10 @@ def analyse(rows: list[dict[str, str]], as_of: date, rules: dict) -> dict:
             if not invoice_no:
                 raise ValueError("invoice_no is empty")
             inv_date = parse_iso(row["invoice_date"])
+            ack_text = (row.get("acceptance_date") or "").strip()
+            ref_date = parse_iso(ack_text) if ack_text else inv_date
+            ref_source = "acceptance_date" if ack_text else "invoice_date"
+            agreement = (row.get("written_agreement") or "NO").strip().upper() == "YES"
             taxable = parse_money(row["taxable_amount"], "taxable_amount")
             gross = parse_money(row["gross_amount"], "gross_amount")
             section = (row.get("tds_section") or "NONE").strip().upper()
@@ -107,7 +119,8 @@ def analyse(rows: list[dict[str, str]], as_of: date, rules: dict) -> dict:
                 continue
 
             accrued += tds
-            days = (as_of - inv_date).days
+            days = (as_of - ref_date).days
+            is_msme = msme_type in ("Micro", "Small", "Medium")
             if msme_type in ("Micro", "Small"):
                 cls, status = "MSME_43BH", msme_status(days, rules)
             elif msme_type == "Medium":
@@ -115,17 +128,23 @@ def analyse(rows: list[dict[str, str]], as_of: date, rules: dict) -> dict:
             else:
                 cls, status = "OTHER", "NOT_MSME"
 
+            legal_limit = rules["agreement_days_limit"] if agreement else rules["no_agreement_days_limit"]
             item = {
                 "invoice_no": invoice_no,
                 "supplier": (row.get("supplier") or "").strip(),
                 "msme_type": msme_type,
                 "invoice_date": inv_date.isoformat(),
+                "reference_date": ref_date.isoformat(),
+                "reference_date_source": ref_source,
                 "days_outstanding": days,
                 "gross_amount": str(gross),
                 "tds_deduct_estimate": str(tds),
                 "payable_after_tds": str(gross - tds),
                 "priority_class": cls,
                 "msme_status": status,
+                "written_agreement": agreement,
+                "legal_limit_days": legal_limit if is_msme else None,
+                "legal_limit_exceeded": (days > legal_limit) if is_msme else None,
             }
             if cls != "OTHER" and as_of.month in (1, 2, 3):
                 item["fy_end_note"] = "pay before 31 March (FY end)"
@@ -207,6 +226,11 @@ def run(argv: list[str]) -> int:
         "exceptions": result["exceptions"],
         "proposal_files": [],
     }
+    if not rules.get("ca_verified", False):
+        summary["warning"] = (
+            "rules are structural defaults pending CA sign-off (CLAUDE.md §2D, context.md D9); "
+            "do not treat the output as a tax determination"
+        )
     if result["challans"]:
         path = write_pending_proposal(
             name="tds_challan",

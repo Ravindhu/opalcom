@@ -7,5 +7,8 @@
   },
   "msme_warn_day": 35,
   "msme_priority_day": 40,
-  "msme_breach_day": 45
+  "msme_breach_day": 45,
+  "reference_date_field": "acceptance_date_or_invoice_date",
+  "agreement_days_limit": 45,
+  "no_agreement_days_limit": 15
 }

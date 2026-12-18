@@ -25,7 +25,7 @@ Use `claude-sonnet-5-5` for the reconciliation. Escalate to `claude-opus-5-5` on
 1. **Confirm inputs.** Check that the CSV is for the expected period and that every row has a `tds_section` (`NONE` if not applicable). Stop and report any row the script rejects.
 2. **Run the guard in dry-run:**
    ```
-   python3 /opt/ecommerce-brain/scripts/tds_msme_guard.py --input data/imports/payables_<YYYY-MM>.csv --as-of <YYYY-MM-DD>
+   python3 scripts/tds_msme_guard.py --input data/imports/payables_<YYYY-MM>.csv --as-of <YYYY-MM-DD>
    ```
    Never pass `--live`. The script refuses it.
 3. **Read the summary.** Check:

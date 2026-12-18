@@ -16,8 +16,10 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 IST = ZoneInfo("Asia/Kolkata")
+# Repo-relative (D5): identical locally and on the VPS. STAGING_DIR overrides if set.
+REPO_ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_STAGING_DIR = Path(
-    os.environ.get("STAGING_DIR", "/opt/ecommerce-brain/data/staging_approvals")
+    os.environ.get("STAGING_DIR", REPO_ROOT / "data" / "staging_approvals")
 )
 TWO_PLACES = Decimal("0.01")
 

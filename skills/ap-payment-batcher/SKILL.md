@@ -24,12 +24,11 @@ Use `claude-haiku-5-5` for the file assembly and `claude-sonnet-5-5` for any pri
 
 1. **Run the guard** (dry-run) to produce the unpaid list, sorted:
    ```
-   python3 /opt/ecommerce-brain/scripts/tds_msme_guard.py --input data/imports/payables_<YYYY-MM-DD>.csv --as-of <YYYY-MM-DD>
+   python3 scripts/tds_msme_guard.py --input data/imports/payables_<YYYY-MM-DD>.csv --as-of <YYYY-MM-DD>
    ```
 2. **Read the `items` in order.** Ordering is fixed:
    1. `MSME_43BH` (Micro and Small), oldest first
-   2. `MEDIUM_CA_REVIEW` (Medium), oldest first. Flagged because 43B(h) covers medium enterprises. Include them, but mark them for CA review.
-   3. `OTHER`, oldest first
+   2. `MEDIUM_CA_REVIEW` (Medium) and `OTHER`, together, oldest first. Medium is flagged for CA review and is not auto-prioritised. Include it in the batch, but mark it for CA review.
 3. **Group the batch** by `msme_status`:
    - `BREACH` or `PRIORITY_NOW`: pay this week, first in the file.
    - `APPROACHING`: pay this week if cash allows.
@@ -51,4 +50,5 @@ Use `claude-haiku-5-5` for the file assembly and `claude-sonnet-5-5` for any pri
 ## Known gaps (MVP)
 
 - No bank file format. The NEFT/RTGS file is produced manually from the approved batch until the bank format is confirmed.
-- Acceptance date for 43B(h) is approximated by `invoice_date`. The CA confirms the correct reference date.
+- Reference date uses `acceptance_date` when the payables CSV has it, else `invoice_date`. The CA confirms the correct reference date.
+- The 15-day limit without a written agreement is flagged (`legal_limit_exceeded`) but not enforced. Check `written_agreement` per supplier.

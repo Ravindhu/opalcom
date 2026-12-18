@@ -204,7 +204,7 @@ Summary only. Full detail is in `API.md`.
 - A3: The company is a single-promoter OPC or Private Limited entity; the exact type is pending (D7).
 - A4: Hosting is one Ubuntu 24.04 VPS in Mumbai.
 - A5: All tax rates, thresholds, due dates and the TDS base are structural defaults pending CA sign-off (D9).
-- A6: The Section 43B(h) scope and the 45-day reference date are as stated in `CLAUDE.md` §3A.5. Medium enterprises are flagged for CA confirmation (see §3.1 M4).
+- A6: The Section 43B(h) scope and the 45-day reference date are as stated in `CLAUDE.md` §3A.5. Micro and Small suppliers get priority. Medium enterprises are flagged for CA review and are not auto-prioritised (see §3.1 M4). Days run from the acceptance date where recorded, else the invoice date. The 15-day limit without a written agreement is flagged, not enforced.
 
 **Decisions**
 

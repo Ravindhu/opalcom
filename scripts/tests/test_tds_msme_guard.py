@@ -92,7 +92,58 @@ class AnalyseTests(unittest.TestCase):
         self.assertEqual(challan["status"], "SCHEDULED")
 
 
+def _row(**overrides):
+    base = {
+        "invoice_no": "T-1", "supplier": "Test", "msme_type": "Micro", "invoice_date": "2026-11-01",
+        "taxable_amount": "1000.00", "gross_amount": "1000.00", "tds_section": "NONE",
+        "payee_type": "OTHER", "paid_date": "",
+    }
+    base.update(overrides)
+    return base
+
+
+class MediumAndReferenceDateTests(unittest.TestCase):
+    def test_medium_not_auto_prioritised_over_older_other(self):
+        rows = [
+            _row(invoice_no="MED-10", msme_type="Medium", invoice_date="2026-12-08"),
+            _row(invoice_no="OTH-100", msme_type="Non-MSME", invoice_date="2026-09-09"),
+        ]
+        items = g.analyse(rows, AS_OF, RULES)["items"]
+        self.assertEqual([i["invoice_no"] for i in items], ["OTH-100", "MED-10"])
+        self.assertEqual(items[1]["priority_class"], "MEDIUM_CA_REVIEW")
+
+    def test_acceptance_date_overrides_invoice_date(self):
+        rows = [_row(invoice_date="2026-11-01", acceptance_date="2026-12-01")]
+        item = g.analyse(rows, AS_OF, RULES)["items"][0]
+        self.assertEqual(item["days_outstanding"], 17)
+        self.assertEqual(item["reference_date_source"], "acceptance_date")
+
+    def test_15_day_limit_without_written_agreement(self):
+        rows = [
+            _row(invoice_no="NO-AGR", invoice_date="2026-12-01"),
+            _row(invoice_no="AGR", invoice_date="2026-12-01", written_agreement="YES"),
+        ]
+        items = {i["invoice_no"]: i for i in g.analyse(rows, AS_OF, RULES)["items"]}
+        self.assertEqual(items["NO-AGR"]["legal_limit_days"], 15)
+        self.assertTrue(items["NO-AGR"]["legal_limit_exceeded"])
+        self.assertEqual(items["AGR"]["legal_limit_days"], 45)
+        self.assertFalse(items["AGR"]["legal_limit_exceeded"])
+
+    def test_non_msme_has_no_legal_limit_flag(self):
+        item = g.analyse([_row(msme_type="Non-MSME")], AS_OF, RULES)["items"][0]
+        self.assertIsNone(item["legal_limit_exceeded"])
+
+
 class RunTests(unittest.TestCase):
+    def test_ca_unverified_warning_printed(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            buf = io.StringIO()
+            with redirect_stdout(buf):
+                g.run(["--input", str(FIXTURES / "payables_sample.csv"), "--as-of", "2026-12-18", "--staging-dir", tmp])
+            summary = json.loads(buf.getvalue())
+            self.assertFalse(summary["rules_ca_verified"])
+            self.assertIn("CA sign-off", summary["warning"])
+
     def test_dry_run_writes_two_pending_proposals(self):
         with tempfile.TemporaryDirectory() as tmp:
             buf = io.StringIO()
