@@ -1,0 +1,6 @@
+export_id,export_model,buyer_or_destination_fc,destination_country,incoterm,gst_mode,currency,fx_rate_inr,freight_total_foreign,insurance_total_foreign,cha_and_port_inr,sku_code,product_name,hsn_code,qty,ex_factory_cost_inr,export_packaging_inr,unit_weight_kg,unit_cbm,target_unit_price_foreign,rodtep_pct,dbk_pct,domestic_itc_paid_inr
+EXP-B2B-01,B2B_CARGO,Demo Buyer GmbH,DE,FOB,LUT_ZERO_RATED,EUR,92.00,380.00,25.00,15000.00,STN-01,Stainless Steel Kitchen Tongs,7323,1200,95.00,6.00,0.15,0.0015,1.80,,,42000.00
+EXP-B2B-01,B2B_CARGO,Demo Buyer GmbH,DE,FOB,LUT_ZERO_RATED,EUR,92.00,380.00,25.00,15000.00,STN-02,Insulated Steel Tumbler 500ml,7323,800,210.00,12.00,0.32,0.0030,2.40,,,36000.00
+EXP-AMZ-01,AMAZON_GLOBAL_FBA,Amazon FBA - US,US,FOB,LUT_ZERO_RATED,USD,85.50,1500.00,60.00,28000.00,AMZ-01,Bamboo Cutting Board Set,4419,600,420.00,35.00,1.10,0.0120,9.80,,,52000.00
+EXP-AMZ-01,AMAZON_GLOBAL_FBA,Amazon FBA - US,US,FOB,LUT_ZERO_RATED,USD,85.50,1500.00,60.00,28000.00,AMZ-02,Stainless Steel Water Bottle 1L,7323,900,300.00,20.00,0.45,0.0045,6.20,,,38000.00
+EXP-C-01,B2C_COURIER_CSBV,DHL Express consumer orders,AE,DDP,LUT_ZERO_RATED,USD,85.50,40.00,3.00,800.00,CRS-01,Stainless Steel Lunch Box,7323,150,380.00,30.00,0.60,0.0040,14.00,,,4000.00

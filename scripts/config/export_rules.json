@@ -1,0 +1,80 @@
+{
+  "_notes": "Export rules for export_calculator.py. Structural template only (D9). The LUT ARN, AD code, RoDTEP and Duty Drawback rates, the IGST refund basis, the FEMA windows and every watchlist must be confirmed by the CA and CHA before use. TODO_ values are placeholders until the owner enters the real figures.",
+  "version": "template-0.1",
+  "ca_verified": false,
+  "ca_note": "LUT, RoDTEP, Duty Drawback, IGST refund basis, FEMA windows and watchlists need CA and CHA sign-off (D9).",
+  "lut": {
+    "lut_arn": "TODO_LUT_ARN",
+    "lut_financial_year": "2026-27",
+    "ad_code": "TODO_AD_CODE",
+    "note": "The LUT is filed on the GST portal for the financial year before the first zero-rated shipment (CA to confirm)."
+  },
+  "default_fx_haircut_pct": 1.0,
+  "fx_haircut_note": "Spot USD, EUR, GBP and AED are discounted by this percentage to cover the bank inward TT conversion spread. Override with --fx-haircut.",
+  "port_codes": {
+    "chennai_sea": "INMAA1",
+    "chennai_air": "INMAA4",
+    "tuticorin_sea": "INTUT1"
+  },
+  "default_port_by_model": {
+    "B2B_CARGO": "chennai_sea",
+    "AMAZON_GLOBAL_FBA": "chennai_sea",
+    "B2C_COURIER_CSBV": "chennai_air"
+  },
+  "incentives": {
+    "rodtep": {
+      "default_pct": 0.0,
+      "ca_verified": false,
+      "note": "HSN-specific RoDTEP rate pending CA/CHA confirmation. A rodtep_pct value in the manifest overrides this default."
+    },
+    "duty_drawback": {
+      "default_pct": 0.0,
+      "ca_verified": false,
+      "note": "HSN-specific Duty Drawback rate pending CA/CHA confirmation. A dbk_pct value in the manifest overrides this default."
+    }
+  },
+  "export_igst_pct_for_with_igst": {
+    "default_pct": 18.0,
+    "ca_verified": false,
+    "note": "Used only for WITH_IGST shipments. The IGST paid on the export invoice is refundable under the shipping bill. CA to confirm the HSN rate and the refund basis."
+  },
+  "margin_floor_pct": {
+    "B2B_CARGO": 25.0,
+    "AMAZON_GLOBAL_FBA": 25.0,
+    "B2C_COURIER_CSBV": 28.0
+  },
+  "courier_csbv_value_limit_inr": 1000000,
+  "fema": {
+    "standard_realization_limit_days": 270,
+    "overseas_warehouse_limit_days": 450,
+    "overseas_warehouse_models": ["AMAZON_GLOBAL_FBA"],
+    "warning_day": 210,
+    "warning_lead_days": 60,
+    "note": "The realization window runs from the shipment (export) date. The day-210 warning applies to every model, so FBA receivables are also flagged early. The breach limit is 270 days for standard exports and 450 days for overseas warehouse stock. CA to confirm."
+  },
+  "watchlists": {
+    "SCOMET": {
+      "description": "SCOMET dual-use goods that need export authorisation. Hold until DGFT and CA clearance.",
+      "keywords": ["drone", "night vision", "thermal camera", "radar", "encryption", "gyroscope"],
+      "hold": true,
+      "hsn_prefixes": []
+    },
+    "FSSAI_EXPORT": {
+      "description": "FSSAI export certificate for food products",
+      "keywords": ["edible", "food", "masala", "spice", "tea", "coffee", "snack", "namkeen", "honey", "candy", "chocolate", "beverage", "supplement"],
+      "exclude_if": ["organizer", "rack", "holder", "stand"],
+      "hsn_prefixes": []
+    },
+    "PHYTO_FUMIGATION": {
+      "description": "Phytosanitary certificate or fumigation for wood, wooden pallets and plant goods",
+      "keywords": ["wood", "wooden", "pallet", "bamboo", "cane", "rattan", "plant", "seed", "seedling", "dried flower", "log"],
+      "hsn_prefixes": []
+    },
+    "DGFT_RESTRICTED": {
+      "description": "DGFT restricted or prohibited export items. Hold until DGFT and CA clearance.",
+      "keywords": ["sandalwood", "rosewood", "ivory", "prohibited", "restricted"],
+      "hold": true,
+      "hsn_prefixes": []
+    }
+  }
+}

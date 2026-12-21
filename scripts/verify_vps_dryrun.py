@@ -235,6 +235,41 @@ def check_china_import() -> None:
                    "" if ca_ok else "CA-unverified warning missing")
 
 
+def check_export_calculator() -> None:
+    """export-manager: quote and FEMA dry runs on fixtures write PENDING outputs to temp staging."""
+    import tempfile
+
+    with tempfile.TemporaryDirectory(prefix="opalcom-export-") as tmp:
+        staging = Path(tmp) / "staging"
+        code, out, err = run_cmd([
+            str(SCRIPTS / "export_calculator.py"), "--mode", "quote", "--dry-run",
+            "--input", str(FIXTURES / "export_manifest_sample.csv"), "--staging-dir", str(staging),
+        ])
+        data = parse_json(out) or {}
+        costing = staging / "export_costing_EXP-B2B-01.json"
+        ok = code == 0 and data.get("status") == "PENDING" and len(data.get("exports", [])) == 3 and costing.exists()
+        record("PASS" if ok else "FAIL", "export_calculator --mode quote --dry-run costs all three export models (PENDING)",
+               "" if ok else f"exit {code}; {err.strip()[:200]}")
+        if ok:
+            c = json.loads(costing.read_text(encoding="utf-8"))
+            pending_ok = c.get("status") == "PENDING" and c.get("approved_by") is None and bool(c["reconciliation"].get("ok"))
+            record("PASS" if pending_ok else "FAIL", "export costing reconciles and is unapproved")
+            lut_ok = any(w.startswith("PROMINENT") for w in c.get("compliance_warnings", []))
+            record("PASS" if lut_ok else "WARN", "export LUT placeholder warning present",
+                   "" if lut_ok else "TODO_LUT_ARN warning missing")
+
+        code, out, err = run_cmd([
+            str(SCRIPTS / "export_calculator.py"), "--mode", "fema-audit", "--dry-run",
+            "--input", str(FIXTURES / "export_receivables_sample.csv"), "--as-of", "2026-12-21",
+            "--staging-dir", str(staging),
+        ])
+        data = parse_json(out) or {}
+        audit = staging / "fema_audit_2026-12-21.json"
+        ok = code == 0 and data.get("status") == "PENDING" and audit.exists() and data.get("summary", {}).get("breaches", 0) >= 1
+        record("PASS" if ok else "FAIL", "export_calculator --mode fema-audit --dry-run flags realization breaches (PENDING)",
+               "" if ok else f"exit {code}; {err.strip()[:200]}")
+
+
 def check_inspect_fixtures() -> None:
     """The header inspector must report MATCHES for the fixtures under the repo's own schema."""
     code, out, err = run_cmd([str(SCRIPTS / "inspect_channel_headers.py"), "--samples-dir", str(FIXTURES)])
@@ -544,6 +579,7 @@ def main(argv: list[str] | None = None) -> int:
     check_margin_simulator()
     check_courier_analyzer()
     check_china_import()
+    check_export_calculator()
     check_inspect_fixtures()
     pending = check_dry_runs()
     pending += check_full_cycle()
