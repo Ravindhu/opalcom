@@ -39,9 +39,15 @@ python3 scripts/export_calculator.py --mode fema-audit --input data/imports/expo
 
 1. **Stock transfer, not a sale.** Export stock to the overseas FBA warehouse (`Amazon FBA - US`, `Amazon FBA - UK`, `Amazon FBA - AE`). The payload is a Stock Entry, Material Transfer, to that warehouse. No Sales Invoice is raised until the marketplace sells the stock (CLAUDE.md §3A(1)).
 2. **Shipping bill for the transfer.** Use the same LUT and shipping bill steps as Model 1. Port and shipping bill fields stay PENDING.
-3. **FEMA window.** Overseas warehouse stock has a **450-day** realization window. The day-210 warning still applies, so the audit flags these items early.
+3. **FEMA window.** Overseas warehouse stock has a **450-day** realization window. The warning fires at **day 390**, 60 days before that limit.
 4. **Settlement FX reconciliation.** Reconcile the marketplace settlement in USD, GBP or AED to the bank credit. The difference goes to the FX gain or loss account. CA confirms the treatment. Do not change a closed month (CLAUDE.md §3A(3)).
 5. **Margin floor.** 25%, applied per SKU from the same quote.
+
+## Margin basis
+
+- Margin % = margin / **net FX realization** (after the haircut). RoDTEP and Duty Drawback are not in the denominator.
+- Each line reports `core_margin_pct` (excludes RoDTEP and DBK) and `total_margin_pct` (includes them).
+- The floor is applied to the **total** margin only when both RoDTEP and DBK are CA-verified in `export_rules.json`. Until then it is applied to the **core** margin. The quote shows `margin_basis` and a warning for each export.
 
 ## Model 3: International courier B2C (CSB-IV / CSB-V)
 
@@ -53,7 +59,7 @@ python3 scripts/export_calculator.py --mode fema-audit --input data/imports/expo
 ## FEMA realization audit (all models)
 
 - The RBI realization window runs from the shipment (export) date: **270 days** for standard exports and **450 days** for overseas warehouse stock (`AMAZON_GLOBAL_FBA`).
-- `AGE_210_PLUS` (age 210 or more) raises an ACTION. It applies to every model.
+- `AGE_WARNING` raises an ACTION. It fires 60 days before each limit: **day 210** for standard exports (270-day limit) and **day 390** for overseas warehouse stock (450-day limit, `AMAZON_GLOBAL_FBA`).
 - `BREACH_REALIZATION_WINDOW` (age above the limit) sets status `ESCALATE_CA`. Escalate to CA the same day.
 - `MISSING_EBRC` raises an ACTION for every open item. `MISSING_FIRC` raises an ACTION when any amount is realized without a FIRC.
 - Settled items (realized at or above the invoice amount) are skipped and counted.

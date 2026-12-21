@@ -14,9 +14,10 @@ Formulas:
   Gross FOB INR     = qty x target_unit_price_foreign x fx_rate_inr
   Net INR realization = Gross FOB INR x (1 - fx_haircut_pct / 100)
   RoDTEP / DBK INR  = Gross FOB INR x rate %          (rates are placeholders until CA/CHA confirm)
-  Realization       = Net INR realization + RoDTEP + DBK
   Total cost        = ex-factory + export packaging + allocated freight + allocated insurance + allocated CHA/port
-  Export margin     = Realization - Total cost; margin % = margin / Realization
+  Core margin %     = (Net INR realization - Total cost) / Net INR realization           (excludes incentives)
+  Total margin %    = (Net INR realization + RoDTEP + DBK - Total cost) / Net INR realization (includes incentives)
+  Floor decision    = Total margin % only when RoDTEP and DBK are both CA-verified; otherwise Core margin %
   Freight, CHA      = allocated by CBM x qty (weight x qty if no CBM), insurance by gross value
 """
 from __future__ import annotations
@@ -65,6 +66,10 @@ class ExportError(CalcError):
 
 def money(value) -> Decimal:
     return Decimal(str(value)).quantize(TWO_PLACES, rounding=ROUND_HALF_UP)
+
+
+def pct_of(part: Decimal, base: Decimal) -> Decimal:
+    return (part / base * 100).quantize(TWO_PLACES, rounding=ROUND_HALF_UP) if base > 0 else Decimal("0.00")
 
 
 def num(value, field: str, *, positive: bool = False) -> Decimal:
@@ -141,6 +146,9 @@ def process_export(eid: str, lines: list[dict], rules: dict, haircut_pct: Decima
     floor = Decimal(str(rules["margin_floor_pct"][model]))
     rodtep_default = Decimal(str(rules["incentives"]["rodtep"]["default_pct"]))
     dbk_default = Decimal(str(rules["incentives"]["duty_drawback"]["default_pct"]))
+    incentives_verified = bool(rules["incentives"]["rodtep"].get("ca_verified")) and bool(rules["incentives"]["duty_drawback"].get("ca_verified"))
+    if not incentives_verified:
+        warnings.append("Margin floor is applied to CORE margin (excluding RoDTEP and DBK) because the incentive rates are not CA-verified. Total margin is reported for information.")
 
     rows = []
     for r in lines:
@@ -189,8 +197,12 @@ def process_export(eid: str, lines: list[dict], rules: dict, haircut_pct: Decima
         ex_total = money(x["qty"] * x["ex_unit"])
         pack_total = money(x["qty"] * x["pack_unit"])
         cost = ex_total + pack_total + f + i + c
-        margin = money(realization - cost)
-        margin_pct = (margin / realization * 100).quantize(TWO_PLACES, rounding=ROUND_HALF_UP) if realization > 0 else Decimal("0.00")
+        core_margin = money(x["net_inr"] - cost)
+        total_margin = money(x["net_inr"] + rodtep + dbk - cost)
+        core_pct = pct_of(core_margin, x["net_inr"])
+        total_pct = pct_of(total_margin, x["net_inr"])
+        margin = total_margin if incentives_verified else core_margin
+        margin_pct = total_pct if incentives_verified else core_pct
         margin_status = "PASS" if margin_pct >= floor else "REJECTED_BELOW_FLOOR"
 
         if gst_mode == "LUT_ZERO_RATED":
@@ -217,6 +229,9 @@ def process_export(eid: str, lines: list[dict], rules: dict, haircut_pct: Decima
             "ex_factory_unit_inr": str(x["ex_unit"]), "ex_factory_inr": str(ex_total), "packaging_inr": str(pack_total),
             "freight_alloc_inr": str(f), "insurance_alloc_inr": str(i), "cha_alloc_inr": str(c),
             "total_cost_inr": str(money(cost)), "margin_inr": str(margin), "margin_pct": str(margin_pct),
+            "core_margin_inr": str(core_margin), "core_margin_pct": str(core_pct),
+            "total_margin_inr": str(total_margin), "total_margin_pct": str(total_pct),
+            "margin_basis": "TOTAL_INCLUDES_INCENTIVES" if incentives_verified else "CORE_EXCLUDES_INCENTIVES",
             "margin_floor_pct": str(floor), "margin_status": margin_status,
             "gst": gst, "compliance_status": compliance_status, "triggers": flags,
             "shipping_bill": {"shipping_bill_no": "PENDING_FILING", "shipping_bill_date": "PENDING_FILING", "port_code": port_code},
@@ -273,7 +288,7 @@ def process_export(eid: str, lines: list[dict], rules: dict, haircut_pct: Decima
 
 def audit_receivables(rows: list[dict], rules: dict, as_of: date) -> dict:
     fema = rules["fema"]
-    warn = int(fema["warning_day"])
+    lead = int(fema["warning_lead_days"])
     std = int(fema["standard_realization_limit_days"])
     fba = int(fema["overseas_warehouse_limit_days"])
     fba_models = set(fema["overseas_warehouse_models"])
@@ -298,9 +313,10 @@ def audit_receivables(rows: list[dict], rules: dict, as_of: date) -> dict:
             raise ExportError(f"{inv_id}: shipment_date must be YYYY-MM-DD") from None
         age = (as_of - shipped).days
         limit = fba if model in fba_models else std
+        warn = limit - lead  # 210 for standard exports, 390 for overseas warehouse stock
         flags = []
         if age >= warn:
-            flags.append("AGE_210_PLUS")
+            flags.append("AGE_WARNING")
         if age > limit:
             flags.append("BREACH_REALIZATION_WINDOW")
         ebrc = str(r.get("ebrc_no") or "").strip()
@@ -319,7 +335,7 @@ def audit_receivables(rows: list[dict], rules: dict, as_of: date) -> dict:
     summary = {
         "open_items": len(items), "settled_skipped": settled,
         "breaches": sum(1 for i in items if "BREACH_REALIZATION_WINDOW" in i["flags"]),
-        "age_210_plus": sum(1 for i in items if "AGE_210_PLUS" in i["flags"]),
+        "age_warning": sum(1 for i in items if "AGE_WARNING" in i["flags"]),
         "missing_ebrc": sum(1 for i in items if "MISSING_EBRC" in i["flags"]),
         "missing_firc": sum(1 for i in items if "MISSING_FIRC" in i["flags"]),
     }

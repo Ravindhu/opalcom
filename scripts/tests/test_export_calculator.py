@@ -247,7 +247,7 @@ class PayloadAndComplianceTests(unittest.TestCase):
 class FemaTests(unittest.TestCase):
     def test_230_days_standard_warns_not_breach(self):
         r = ec.audit_receivables([rec(230)], rules(), AS_OF)["items"][0]
-        self.assertIn("AGE_210_PLUS", r["flags"])
+        self.assertIn("AGE_WARNING", r["flags"])
         self.assertNotIn("BREACH_REALIZATION_WINDOW", r["flags"])
         self.assertEqual(r["status"], "ACTION")
 
@@ -261,12 +261,51 @@ class FemaTests(unittest.TestCase):
         self.assertNotIn("BREACH_REALIZATION_WINDOW", r["flags"])
         self.assertEqual(r["days_left"], 0)
 
-    def test_fba_uses_450_day_window(self):
-        r = ec.audit_receivables([rec(230, export_model="AMAZON_GLOBAL_FBA")], rules(), AS_OF)["items"][0]
-        self.assertEqual(r["window_limit_days"], 450)
-        self.assertNotIn("BREACH_REALIZATION_WINDOW", r["flags"])
-        r2 = ec.audit_receivables([rec(508, export_model="AMAZON_GLOBAL_FBA")], rules(), AS_OF)["items"][0]
-        self.assertIn("BREACH_REALIZATION_WINDOW", r2["flags"])
+    def test_fba_uses_450_day_window_and_390_warning(self):
+        quiet = ec.audit_receivables([rec(230, export_model="AMAZON_GLOBAL_FBA")], rules(), AS_OF)["items"][0]
+        self.assertEqual(quiet["window_limit_days"], 450)
+        self.assertNotIn("AGE_WARNING", quiet["flags"])
+        self.assertNotIn("BREACH_REALIZATION_WINDOW", quiet["flags"])
+        warned = ec.audit_receivables([rec(390, export_model="AMAZON_GLOBAL_FBA")], rules(), AS_OF)["items"][0]
+        self.assertIn("AGE_WARNING", warned["flags"])
+        self.assertNotIn("BREACH_REALIZATION_WINDOW", warned["flags"])
+        breach = ec.audit_receivables([rec(508, export_model="AMAZON_GLOBAL_FBA")], rules(), AS_OF)["items"][0]
+        self.assertIn("BREACH_REALIZATION_WINDOW", breach["flags"])
+
+    def test_standard_warning_fires_at_day_210(self):
+        below = ec.audit_receivables([rec(209)], rules(), AS_OF)["items"][0]
+        at = ec.audit_receivables([rec(210)], rules(), AS_OF)["items"][0]
+        self.assertNotIn("AGE_WARNING", below["flags"])
+        self.assertIn("AGE_WARNING", at["flags"])
+
+    def test_core_margin_is_floor_basis_until_incentives_verified(self):
+        r = rules()
+        r["incentives"]["rodtep"]["default_pct"] = 10.0
+        out = ec.process_export("EXP-T-1", [line()], r, D("0"))
+        l = out["lines"][0]
+        self.assertEqual(l["margin_basis"], "CORE_EXCLUDES_INCENTIVES")
+        self.assertLess(D(l["core_margin_pct"]), D(l["total_margin_pct"]))
+        self.assertEqual(D(l["margin_pct"]), D(l["core_margin_pct"]))
+        self.assertTrue(any("CORE margin" in w for w in out["warnings"]))
+
+    def test_total_margin_is_floor_basis_once_incentives_verified(self):
+        r = rules()
+        r["incentives"]["rodtep"]["default_pct"] = 10.0
+        r["incentives"]["rodtep"]["ca_verified"] = True
+        r["incentives"]["duty_drawback"]["ca_verified"] = True
+        out = ec.process_export("EXP-T-1", [line()], r, D("0"))
+        l = out["lines"][0]
+        self.assertEqual(l["margin_basis"], "TOTAL_INCLUDES_INCENTIVES")
+        self.assertEqual(D(l["margin_pct"]), D(l["total_margin_pct"]))
+        # RoDTEP 10% of gross 80000 = 8000 added to realization
+        self.assertEqual(D(l["rodtep_inr"]), D("8000.00"))
+
+    def test_margin_pct_uses_net_realization_as_denominator(self):
+        out = ec.process_export("EXP-T-1", [line()], rules(), D("1"))
+        l = out["lines"][0]
+        # net 79200, cost 10000 -> core margin 69200 -> 87.37%
+        self.assertEqual(D(l["core_margin_inr"]), D("69200.00"))
+        self.assertEqual(D(l["core_margin_pct"]), D("87.37"))
 
     def test_settled_items_are_skipped(self):
         audit = ec.audit_receivables([rec(120, invoice_amount_foreign="100", realized_amount_foreign="100")], rules(), AS_OF)

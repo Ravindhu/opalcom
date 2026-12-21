@@ -48,9 +48,8 @@
     "standard_realization_limit_days": 270,
     "overseas_warehouse_limit_days": 450,
     "overseas_warehouse_models": ["AMAZON_GLOBAL_FBA"],
-    "warning_day": 210,
     "warning_lead_days": 60,
-    "note": "The realization window runs from the shipment (export) date. The day-210 warning applies to every model, so FBA receivables are also flagged early. The breach limit is 270 days for standard exports and 450 days for overseas warehouse stock. CA to confirm."
+    "note": "The realization window runs from the shipment (export) date. The warning fires warning_lead_days (60) before each limit: day 210 for standard exports (270 limit) and day 390 for overseas warehouse stock (450 limit, AMAZON_GLOBAL_FBA). CA to confirm."
   },
   "watchlists": {
     "SCOMET": {
