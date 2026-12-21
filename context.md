@@ -25,6 +25,10 @@
   * **Own Storefront 28% hard floor:** any candidate with Own Storefront net contribution margin below `28%` is strictly REJECTED, even when the blended four-channel margin is `>= 25%`.
   * **Git-ignored data:** `data/imports/` stays git-ignored so supplier quotes, competitor review exports and marketplace reports stay local or on the VPS. Committed test fixtures live in `scripts/tests/fixtures/`.
   * **Rate cards:** `data/rate_cards/amazon_fees.json`, `flipkart_fees.json` and `meesho_fees.json` stay `"verified": false`, with placeholder values, until live category referral slabs and Easy Ship / Ekart weight rates are entered and reviewed.
+* **Courier rules (CONFIRMED 2026-12-21, owner):**
+  * **COD block:** on COD orders above `₹1,500`, a courier whose zone RTO rate is above `10%` is not recommended. The threshold lives in `data/rate_cards/courier_rates.json` (`policy`).
+  * **Zones (MVP):** state-based (`state_zone_map`, with `default_zone` for unmapped states). Pincode-level zones are deferred.
+  * **Dispute sheets:** `weight_disputes_<YYYYMMDD>.csv` lists only AWBs with a recoverable overcharge above zero. Over-master-weight AWBs with no recoverable amount are counted in the summary, not disputed.
 
 ---
 

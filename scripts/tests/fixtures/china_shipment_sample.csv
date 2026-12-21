@@ -1,0 +1,5 @@
+shipment_id,supplier_name,incoterm,currency,fx_rate_inr,freight_total_foreign,insurance_total_foreign,cha_and_local_inr,sku_code,product_name,hsn_code,qty,unit_fob_foreign,unit_weight_kg,unit_cbm,bcd_pct,igst_pct
+SHP-CN-0001,Sample Factory Co,FOB,USD,84.00,1200,60,45000,EB-01,Bluetooth Earbuds TWS,8518,800,3.20,0.12,0.002,20,18
+SHP-CN-0001,Sample Factory Co,FOB,USD,84.00,1200,60,45000,KT-02,Electric Kettle 1.5L,8516,200,7.50,1.40,0.012,20,18
+SHP-CN-0001,Sample Factory Co,FOB,USD,84.00,1200,60,45000,SL-03,Stainless Steel Lunch Box,7323,1000,1.10,0.35,0.004,10,12
+SHP-CN-0001,Sample Factory Co,FOB,USD,84.00,1200,60,45000,MS-04,Garam Masala Packed 100g,0910,500,0.90,0.12,0.0005,30,5

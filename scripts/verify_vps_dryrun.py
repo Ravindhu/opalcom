@@ -211,6 +211,30 @@ def check_full_cycle() -> list[Path]:
     return proposals
 
 
+def check_china_import() -> None:
+    """china-import-manager: landed-cost dry run on the shipment fixture writes PENDING output to temp staging."""
+    import tempfile
+
+    with tempfile.TemporaryDirectory(prefix="opalcom-import-") as tmp:
+        staging = Path(tmp) / "staging"
+        code, out, err = run_cmd([
+            str(SCRIPTS / "china_import_calculator.py"), "--input",
+            str(FIXTURES / "china_shipment_sample.csv"), "--dry-run", "--staging-dir", str(staging),
+        ])
+        data = parse_json(out) or {}
+        costing = staging / "import_costing_SHP-CN-0001.json"
+        ok = code == 0 and data.get("status") == "PENDING" and costing.exists()
+        record("PASS" if ok else "FAIL", "china_import_calculator --dry-run costs fixture shipment (PENDING)",
+               "" if ok else f"exit {code}; {err.strip()[:200]}")
+        if ok:
+            c = json.loads(costing.read_text(encoding="utf-8"))
+            recon_ok = bool(c.get("reconciliation", {}).get("ok")) and c.get("approved_by") is None
+            record("PASS" if recon_ok else "FAIL", "china import costing reconciles to manifest and is unapproved")
+            ca_ok = any("CA-UNVERIFIED" in w for w in data.get("warnings", []))
+            record("PASS" if ca_ok else "WARN", "china import rules flagged ca_verified: false",
+                   "" if ca_ok else "CA-unverified warning missing")
+
+
 def check_inspect_fixtures() -> None:
     """The header inspector must report MATCHES for the fixtures under the repo's own schema."""
     code, out, err = run_cmd([str(SCRIPTS / "inspect_channel_headers.py"), "--samples-dir", str(FIXTURES)])
@@ -519,6 +543,7 @@ def main(argv: list[str] | None = None) -> int:
     check_dashboard_reports()
     check_margin_simulator()
     check_courier_analyzer()
+    check_china_import()
     check_inspect_fixtures()
     pending = check_dry_runs()
     pending += check_full_cycle()

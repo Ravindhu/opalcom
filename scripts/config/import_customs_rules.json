@@ -1,0 +1,45 @@
+{
+  "_notes": "China import rules for china_import_calculator.py. Structural template only (D9). Every duty rate, HSN classification, SWS treatment and landing-charge treatment must be confirmed by the CA and the CHA before use. Rates are supplied per SKU in the shipment manifest, not here.",
+  "version": "template-0.1",
+  "ca_verified": false,
+  "ca_note": "Customs duty formula, SWS, IGST ITC treatment, landing-charge treatment and watchlists need CA and CHA sign-off (D9).",
+  "default_fx_buffer_pct": 1.5,
+  "fx_buffer_note": "Bank TT spread added on top of the spot INR rate supplied in the manifest.",
+  "sws_pct_of_bcd": 10,
+  "landing_charge_pct": 0,
+  "landing_charge_note": "Owner note: the 1% landing charge was removed from Indian customs assessment. CA/CHA to confirm before filing.",
+  "importer": {
+    "name": "[REPLACE_COMPANY_LEGAL_NAME]",
+    "address": "[REPLACE_REGISTERED_ADDRESS]",
+    "customer_care": "[REPLACE_CARE_CONTACT]"
+  },
+  "default_port_code": null,
+  "watchlists": {
+    "BIS": {
+      "description": "BIS certification (CRS / ISI) for listed electrical and consumer products",
+      "keywords": ["kettle", "heater", "iron", "charger", "adapter", "electric", "appliance", "helmet", "toy", "battery", "lamp", "bulb"],
+      "hsn_prefixes": []
+    },
+    "WPC": {
+      "description": "Wireless Planning & Coordination approval for radio-emitting devices",
+      "keywords": ["bluetooth", "wireless", "wifi", "wi-fi", "rf ", "remote", "earbud", "earphone", "speaker", "router", "gps"],
+      "hsn_prefixes": []
+    },
+    "FSSAI": {
+      "description": "FSSAI import clearance for food products",
+      "keywords": ["spice", "masala", "snack", "namkeen", "tea", "coffee", "supplement", "food", "edible", "honey", "oil", "candy", "chocolate"],
+      "hsn_prefixes": []
+    },
+    "CPCB_EPR": {
+      "description": "CPCB Extended Producer Responsibility registration (plastic packaging, e-waste)",
+      "keywords": ["plastic", "e-waste", "bag", "pouch", "polybag", "battery", "lamp", "bulb"],
+      "hsn_prefixes": []
+    },
+    "LMPC": {
+      "description": "Legal Metrology (Packaged Commodities) pre-shipment label: importer name and address, month and year of import, net quantity, MRP, customer care contact",
+      "keywords": ["packaged", "pack of", "net weight", "sealed pack", "g pack", "gm pack", "ml pack", "kg pack", "spice", "masala", "snack", "namkeen", "tea", "coffee", "honey", "oil", "candy", "chocolate", "cosmetic", "shampoo", "cream"],
+      "hsn_prefixes": []
+    }
+  },
+  "lmpc_required_fields": ["importer_name", "importer_address", "month_year_of_import", "net_quantity", "mrp_inr", "customer_care"]
+}
