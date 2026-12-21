@@ -1,0 +1,7 @@
+awb,courier,sku,zone,billed_weight_kg,billed_amount_inr
+AWB0001,delhivery,SKU-A,local_tn,1.5,118.00
+AWB0002,delhivery,SKU-A,local_tn,1.0,68.88
+AWB0003,bluedart,SKU-B,south_metro,2.0,113.04
+AWB0004,shadowfax,SKU-C,ne_jk,3.5,320.00
+AWB0005,xpressbees,SKU-D,rest_of_india,0.5,76.70
+AWB0006,dtdc,SKU-X,rest_of_india,2.0,150.00

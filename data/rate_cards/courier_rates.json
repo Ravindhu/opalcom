@@ -1,0 +1,230 @@
+{
+  "_note": "PLACEHOLDER rates and baseline performance, not carrier contract rates. Replace from carrier or aggregator rate sheets and update zone metrics from ERPNext delivery history. Set verified: true only after owner review.",
+  "version": "template-0.1",
+  "verified": false,
+  "as_of": null,
+  "gst_pct": 18,
+  "reverse_multiplier": 1.0,
+  "packaging_loss_on_rto_inr": 25.0,
+  "default_zone": "rest_of_india",
+  "state_zone_map": {
+    "local_tn": [
+      "TN"
+    ],
+    "south_metro": [
+      "KA",
+      "KL",
+      "AP",
+      "TG"
+    ],
+    "ne_jk": [
+      "AS",
+      "AR",
+      "ML",
+      "MN",
+      "MZ",
+      "NL",
+      "SK",
+      "TR",
+      "JK",
+      "LA"
+    ]
+  },
+  "policy": {
+    "cod_block_order_value_inr": 1500,
+    "cod_block_rto_pct": 10.0,
+    "_note": "On COD orders above cod_block_order_value_inr, couriers whose zone RTO % exceeds cod_block_rto_pct are not recommended."
+  },
+  "couriers": {
+    "delhivery": {
+      "cod_fee_pct": 2.0,
+      "cod_fee_min_inr": 30,
+      "zones": {
+        "local_tn": {
+          "slab_0_5": 45.0,
+          "slab_1_0": 55.0,
+          "additional_0_5": 20.0,
+          "rto_pct": 7,
+          "avg_delivery_days": 1.5,
+          "pickup_sla_score": 0.92
+        },
+        "south_metro": {
+          "slab_0_5": 55.0,
+          "slab_1_0": 70.0,
+          "additional_0_5": 25.0,
+          "rto_pct": 9,
+          "avg_delivery_days": 2.5,
+          "pickup_sla_score": 0.9
+        },
+        "rest_of_india": {
+          "slab_0_5": 65.0,
+          "slab_1_0": 85.0,
+          "additional_0_5": 30.0,
+          "rto_pct": 11,
+          "avg_delivery_days": 4.0,
+          "pickup_sla_score": 0.88
+        },
+        "ne_jk": {
+          "slab_0_5": 110.0,
+          "slab_1_0": 140.0,
+          "additional_0_5": 50.0,
+          "rto_pct": 18,
+          "avg_delivery_days": 7.0,
+          "pickup_sla_score": 0.8
+        }
+      }
+    },
+    "bluedart": {
+      "cod_fee_pct": 2.2,
+      "cod_fee_min_inr": 35,
+      "zones": {
+        "local_tn": {
+          "slab_0_5": 50.4,
+          "slab_1_0": 61.6,
+          "additional_0_5": 22.4,
+          "rto_pct": 4,
+          "avg_delivery_days": 1.2,
+          "pickup_sla_score": 0.97
+        },
+        "south_metro": {
+          "slab_0_5": 61.6,
+          "slab_1_0": 78.4,
+          "additional_0_5": 28.0,
+          "rto_pct": 5,
+          "avg_delivery_days": 2.0,
+          "pickup_sla_score": 0.96
+        },
+        "rest_of_india": {
+          "slab_0_5": 72.8,
+          "slab_1_0": 95.2,
+          "additional_0_5": 33.6,
+          "rto_pct": 6,
+          "avg_delivery_days": 3.0,
+          "pickup_sla_score": 0.95
+        },
+        "ne_jk": {
+          "slab_0_5": 123.2,
+          "slab_1_0": 156.8,
+          "additional_0_5": 56.0,
+          "rto_pct": 12,
+          "avg_delivery_days": 5.5,
+          "pickup_sla_score": 0.9
+        }
+      }
+    },
+    "xpressbees": {
+      "cod_fee_pct": 2.0,
+      "cod_fee_min_inr": 30,
+      "zones": {
+        "local_tn": {
+          "slab_0_5": 42.75,
+          "slab_1_0": 52.25,
+          "additional_0_5": 19.0,
+          "rto_pct": 9,
+          "avg_delivery_days": 1.6,
+          "pickup_sla_score": 0.9
+        },
+        "south_metro": {
+          "slab_0_5": 52.25,
+          "slab_1_0": 66.5,
+          "additional_0_5": 23.75,
+          "rto_pct": 11,
+          "avg_delivery_days": 2.6,
+          "pickup_sla_score": 0.88
+        },
+        "rest_of_india": {
+          "slab_0_5": 61.75,
+          "slab_1_0": 80.75,
+          "additional_0_5": 28.5,
+          "rto_pct": 13,
+          "avg_delivery_days": 4.2,
+          "pickup_sla_score": 0.86
+        },
+        "ne_jk": {
+          "slab_0_5": 104.5,
+          "slab_1_0": 133.0,
+          "additional_0_5": 47.5,
+          "rto_pct": 20,
+          "avg_delivery_days": 7.5,
+          "pickup_sla_score": 0.78
+        }
+      }
+    },
+    "shadowfax": {
+      "cod_fee_pct": 1.8,
+      "cod_fee_min_inr": 25,
+      "zones": {
+        "local_tn": {
+          "slab_0_5": 41.4,
+          "slab_1_0": 50.6,
+          "additional_0_5": 18.4,
+          "rto_pct": 12,
+          "avg_delivery_days": 1.8,
+          "pickup_sla_score": 0.86
+        },
+        "south_metro": {
+          "slab_0_5": 50.6,
+          "slab_1_0": 64.4,
+          "additional_0_5": 23.0,
+          "rto_pct": 14,
+          "avg_delivery_days": 2.8,
+          "pickup_sla_score": 0.84
+        },
+        "rest_of_india": {
+          "slab_0_5": 59.8,
+          "slab_1_0": 78.2,
+          "additional_0_5": 27.6,
+          "rto_pct": 16,
+          "avg_delivery_days": 4.5,
+          "pickup_sla_score": 0.82
+        },
+        "ne_jk": {
+          "slab_0_5": 101.2,
+          "slab_1_0": 128.8,
+          "additional_0_5": 46.0,
+          "rto_pct": 24,
+          "avg_delivery_days": 8.0,
+          "pickup_sla_score": 0.74
+        }
+      }
+    },
+    "dtdc": {
+      "cod_fee_pct": 2.0,
+      "cod_fee_min_inr": 30,
+      "zones": {
+        "local_tn": {
+          "slab_0_5": 43.65,
+          "slab_1_0": 53.35,
+          "additional_0_5": 19.4,
+          "rto_pct": 6,
+          "avg_delivery_days": 1.4,
+          "pickup_sla_score": 0.94
+        },
+        "south_metro": {
+          "slab_0_5": 53.35,
+          "slab_1_0": 67.9,
+          "additional_0_5": 24.25,
+          "rto_pct": 8,
+          "avg_delivery_days": 2.4,
+          "pickup_sla_score": 0.92
+        },
+        "rest_of_india": {
+          "slab_0_5": 63.05,
+          "slab_1_0": 82.45,
+          "additional_0_5": 29.1,
+          "rto_pct": 9,
+          "avg_delivery_days": 3.8,
+          "pickup_sla_score": 0.9
+        },
+        "ne_jk": {
+          "slab_0_5": 106.7,
+          "slab_1_0": 135.8,
+          "additional_0_5": 48.5,
+          "rto_pct": 15,
+          "avg_delivery_days": 6.5,
+          "pickup_sla_score": 0.84
+        }
+      }
+    }
+  }
+}

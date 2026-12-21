@@ -392,6 +392,42 @@ def check_margin_simulator() -> None:
                ", ".join(sorted(flags)))
 
 
+def check_courier_analyzer() -> None:
+    """courier-optimizer: quote and weight-audit dry runs on fixtures write PENDING outputs to temp staging."""
+    import tempfile
+
+    with tempfile.TemporaryDirectory(prefix="opalcom-courier-") as tmp:
+        staging = Path(tmp) / "staging"
+        code, out, err = run_cmd([
+            str(SCRIPTS / "courier_rate_analyzer.py"), "--mode", "quote", "--dry-run", "--state", "TN", "--payment", "COD",
+            "--order-value", "1800", "--dead-weight-g", "900", "--length-cm", "20", "--width-cm", "15", "--height-cm", "10",
+            "--date", "20261221", "--staging-dir", str(staging),
+        ])
+        data = parse_json(out) or {}
+        quote_path = staging / "courier_quotes_20261221.json"
+        ok = code == 0 and data.get("status") == "PENDING" and quote_path.exists()
+        record("PASS" if ok else "FAIL", "courier_rate_analyzer --mode quote --dry-run ranks couriers (PENDING)",
+               "" if ok else f"exit {code}; {err.strip()[:200]}")
+        if ok:
+            q = json.loads(quote_path.read_text(encoding="utf-8"))
+            pending_ok = q.get("status") == "PENDING" and q.get("approved_by") is None and bool(q.get("ranking"))
+            record("PASS" if pending_ok else "FAIL", "courier quote is PENDING with no approval")
+
+        code, out, err = run_cmd([
+            str(SCRIPTS / "courier_rate_analyzer.py"), "--mode", "weight-audit", "--dry-run",
+            "--billing", str(FIXTURES / "courier_billing_sample.csv"),
+            "--master-weights", str(FIXTURES / "master_weights_sample.csv"),
+            "--date", "20261221", "--staging-dir", str(staging),
+        ])
+        data = parse_json(out) or {}
+        csv_path = staging / "weight_disputes_20261221.csv"
+        ok = code == 0 and data.get("status") == "PENDING" and csv_path.exists() and data.get("disputes", 0) >= 1
+        record("PASS" if ok else "FAIL", "courier_rate_analyzer --mode weight-audit --dry-run flags overweight AWBs (PENDING)",
+               "" if ok else f"exit {code}; {err.strip()[:200]}")
+        unverified = any("UNVERIFIED" in w for w in data.get("warnings", []))
+        record("PASS" if unverified else "FAIL", "courier rate card warns while UNVERIFIED")
+
+
 def check_dry_runs() -> list[Path]:
     """Run each script and run_engine on fixtures. Return the PENDING files they wrote."""
     jobs = [
@@ -482,6 +518,7 @@ def main(argv: list[str] | None = None) -> int:
     check_new_modules()
     check_dashboard_reports()
     check_margin_simulator()
+    check_courier_analyzer()
     check_inspect_fixtures()
     pending = check_dry_runs()
     pending += check_full_cycle()
