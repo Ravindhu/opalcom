@@ -27,7 +27,9 @@ python3 scripts/margin_simulator.py --dry-run --input data/imports/candidates/
 - Blended margin = total net contribution ÷ total net revenue across the four channels (Amazon India, Flipkart, Meesho, Own Storefront, equal weight).
 
 ### 2. Apply decision rules
-- **AUTO_REJECT** if blended net margin is below **25.0%**, or Own Storefront net margin is below **28.0%**. Thresholds live in `scripts/config/product_scout.json`.
+- **AUTO_REJECT** if blended net margin is below **25.0%**.
+- **Own Storefront hard floor (confirmed 2026-12-21):** any candidate with Own Storefront net contribution margin below **28.0%** is **strictly REJECTED**, even when the blended four-channel margin is 25.0% or higher. This is a separate rule, not a weighted average.
+- Thresholds live in `scripts/config/product_scout.json`.
 - **REVIEW** otherwise. A REVIEW candidate still needs promoter approval.
 - **Compliance flags** (BIS, FSSAI, LMPC) are keyword screens. They flag for review and never reject on their own. The compliance owner confirms each flag before sourcing. Keyword lists are in `product_scout.json`.
 

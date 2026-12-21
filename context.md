@@ -21,6 +21,10 @@
   * **Web image (WebP):** 1200×1200 px, under 250 KB.
   * **Flipkart image (JPEG):** 1500×1500 px, under 5 MB.
   * **Bulk XLSX (Flipkart, Meesho):** `verified: false`. Warnings stay on until real portal templates are placed in `data/imports/samples/` and inspected.
+* **Product-scout rules (CONFIRMED 2026-12-21, owner):**
+  * **Own Storefront 28% hard floor:** any candidate with Own Storefront net contribution margin below `28%` is strictly REJECTED, even when the blended four-channel margin is `>= 25%`.
+  * **Git-ignored data:** `data/imports/` stays git-ignored so supplier quotes, competitor review exports and marketplace reports stay local or on the VPS. Committed test fixtures live in `scripts/tests/fixtures/`.
+  * **Rate cards:** `data/rate_cards/amazon_fees.json`, `flipkart_fees.json` and `meesho_fees.json` stay `"verified": false`, with placeholder values, until live category referral slabs and Easy Ship / Ekart weight rates are entered and reviewed.
 
 ---
 
