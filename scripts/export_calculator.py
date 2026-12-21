@@ -233,6 +233,9 @@ def process_export(eid: str, lines: list[dict], rules: dict, haircut_pct: Decima
             "margin_floor_pct": str(floor), "margin_status": margin_status,
             "gst": gst, "compliance_status": compliance_status, "triggers": flags,
             "shipping_bill": {"shipping_bill_no": "PENDING_FILING", "shipping_bill_date": "PENDING_FILING", "port_code": port_code},
+            "unit_weight_kg": str(r["unit_weight_kg"]).strip(), "unit_cbm": str(r["unit_cbm"]).strip(),
+            "export_packaging_unit_inr": str(x["pack_unit"]),
+            "rodtep_pct": str(x["rodtep_pct"]), "dbk_pct": str(x["dbk_pct"]),
         })
 
     recon = {

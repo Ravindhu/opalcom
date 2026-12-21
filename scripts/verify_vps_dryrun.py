@@ -270,6 +270,49 @@ def check_export_calculator() -> None:
                "" if ok else f"exit {code}; {err.strip()[:200]}")
 
 
+def check_export_documents() -> None:
+    """export-manager docs: CHA packet, shipping bill / e-BRC parse and RFD-01 draft, dry runs into temp staging."""
+    import tempfile
+
+    script = str(SCRIPTS / "export_doc_automation.py")
+    with tempfile.TemporaryDirectory(prefix="opalcom-expdoc-") as tmp:
+        staging = Path(tmp) / "staging"
+        code, out, err = run_cmd([script, "--mode", "cha-packet", "--dry-run", "--input",
+                                  str(FIXTURES / "export_manifest_sample.csv"), "--export-id", "EXP-B2B-01",
+                                  "--staging-dir", str(staging)])
+        data = parse_json(out) or {}
+        packet = staging / "cha_packet_EXP-B2B-01"
+        files_ok = all((packet / n).exists() for n in (
+            "commercial_invoice_EXP-B2B-01.json", "commercial_invoice_EXP-B2B-01.md",
+            "packing_list_EXP-B2B-01.csv", "cha_checklist_EXP-B2B-01.csv"))
+        ok = code == 0 and data.get("status") == "PENDING" and files_ok and data.get("ready_to_send") is False
+        record("PASS" if ok else "FAIL", "export_doc_automation --mode cha-packet --dry-run builds a PENDING handover packet",
+               "" if ok else f"exit {code}; {err.strip()[:200]}")
+
+        for label, fixture, dtype, expect in (
+            ("shipping bill", "shipping_bill_sample.txt", "shipping-bill", "4500123456"),
+            ("e-BRC", "ebrc_sample.txt", "ebrc", "EBRC-FAKE-0001"),
+        ):
+            code, out, err = run_cmd([script, "--mode", "parse-doc", "--dry-run", "--file",
+                                      str(FIXTURES / fixture), "--staging-dir", str(staging)])
+            data = parse_json(out) or {}
+            fields = data.get("fields", {})
+            key = "shipping_bill_no" if dtype == "shipping-bill" else "ebrc_no"
+            ok = code == 0 and data.get("doc_type") == dtype and data.get("status") == "PENDING" and fields.get(key) == expect
+            record("PASS" if ok else "FAIL", f"export_doc_automation --mode parse-doc --dry-run extracts the {label} fixture (PENDING)",
+                   "" if ok else f"exit {code}; {err.strip()[:200]}")
+
+        code, out, err = run_cmd([script, "--mode", "rfd01-draft", "--dry-run", "--period", "202608",
+                                  "--staging-dir", str(staging)])
+        data = parse_json(out) or {}
+        statement = staging / "rfd01_statement3_202608.csv"
+        meta = staging / "rfd01_statement3_202608.meta.json"
+        ok = (code == 0 and data.get("ca_verified") is False and statement.exists() and meta.exists()
+              and data.get("row_count") == 3)
+        record("PASS" if ok else "FAIL", "export_doc_automation --mode rfd01-draft --dry-run builds a CA-unverified Statement 3 draft",
+               "" if ok else f"exit {code}; {err.strip()[:200]}")
+
+
 def check_inspect_fixtures() -> None:
     """The header inspector must report MATCHES for the fixtures under the repo's own schema."""
     code, out, err = run_cmd([str(SCRIPTS / "inspect_channel_headers.py"), "--samples-dir", str(FIXTURES)])
@@ -580,6 +623,7 @@ def main(argv: list[str] | None = None) -> int:
     check_courier_analyzer()
     check_china_import()
     check_export_calculator()
+    check_export_documents()
     check_inspect_fixtures()
     pending = check_dry_runs()
     pending += check_full_cycle()

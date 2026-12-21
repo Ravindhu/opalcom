@@ -52,6 +52,24 @@
     "warning_lead_days": 60,
     "note": "The realization window runs from the shipment (export) date. The warning fires warning_lead_days (60) before each limit: day 210 for standard exports (270 limit) and day 390 for overseas warehouse stock (450 limit, AMAZON_GLOBAL_FBA). CA to confirm."
   },
+  "exporter": {
+    "legal_name": "[REPLACE_COMPANY_LEGAL_NAME]",
+    "address": "[REPLACE_REGISTERED_ADDRESS]",
+    "iec": "[REPLACE_IEC_10_DIGIT]",
+    "gstin": "[REPLACE_33_PRIMARY_GSTIN]",
+    "note": "Placeholders until the owner enters the IEC and GSTIN. The AD code comes from lut.ad_code. CA to confirm."
+  },
+  "packing": {
+    "carton_tare_kg": 0.5,
+    "max_carton_gross_kg": 20.0,
+    "note": "Placeholder carton spec. The CHA confirms the actual carton size and tare weight."
+  },
+  "required_actions": {
+    "SCOMET": "SCOMET export authorisation from DGFT before shipment (HOLD until cleared)",
+    "DGFT_RESTRICTED": "DGFT restricted or prohibited item: clearance required before shipment (HOLD)",
+    "PHYTO_FUMIGATION": "Phytosanitary or fumigation certificate from plant quarantine before shipment",
+    "FSSAI_EXPORT": "FSSAI export certificate before shipment"
+  },
   "watchlists": {
     "SCOMET": {
       "description": "SCOMET dual-use goods that need export authorisation. Hold until DGFT and CA clearance.",

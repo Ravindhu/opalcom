@@ -21,6 +21,9 @@ Never put a real LUT ARN, IEC, GSTIN, PAN, bank account or buyer identity into a
 ```
 python3 scripts/export_calculator.py --mode quote --input data/imports/exports/<name>.csv --dry-run
 python3 scripts/export_calculator.py --mode fema-audit --input data/imports/exports/<receivables>.csv --as-of YYYY-MM-DD --dry-run
+python3 scripts/export_doc_automation.py --mode cha-packet --input data/imports/exports/<name>.csv --export-id <EXPORT_ID> --dry-run
+python3 scripts/export_doc_automation.py --mode parse-doc --file <shipping_bill_or_ebrc>.txt --dry-run
+python3 scripts/export_doc_automation.py --mode rfd01-draft --input <ledger>.csv --period YYYYMM --dry-run
 ```
 
 - `--dry-run` is required. Without it the script refuses with exit 3, because live ERPNext writes are not built.
@@ -74,10 +77,39 @@ python3 scripts/export_calculator.py --mode fema-audit --input data/imports/expo
 
 The keyword lists are placeholders. CA and DGFT must populate them before they are relied on.
 
+## Document automation (`scripts/export_doc_automation.py`)
+
+All three modes are local. They write PENDING files to `data/staging_approvals/` and never call ICEGATE, DGFT, the bank, the GST portal or ERPNext. Without `--dry-run` the script still runs the local modes, but it adds no external write. The only external call is the optional AI fallback in `parse-doc`.
+
+**Mode A: `cha-packet`** builds `cha_packet_<EXPORT_ID>/` for the CHA:
+- `commercial_invoice_<EXPORT_ID>.json` and `.md`. Exporter IEC, GSTIN and AD code are placeholders. Country of origin is INDIA. The LUT zero-rated declaration is included.
+- `packing_list_<EXPORT_ID>.csv`. Cartons are filled to `max_carton_gross_kg` minus `carton_tare_kg` in `export_rules.json`. Each carton shows net and gross weight. A TOTAL row gives the total CBM. The product CBM is not carton CBM.
+- `cha_checklist_<EXPORT_ID>.csv`. Per SKU: HSN, FOB value, RoDTEP %, DBK %, regulatory flags and the required action. `packet_included` is NO for HOLD or below-floor SKUs.
+- `ready_to_send` is false while there are blockers: the `TODO_LUT_ARN` placeholder, any HOLD SKU, or any excluded SKU. The CHA must not receive the packet until it is true and CA has signed off.
+- The costing JSON must come from the current `export_calculator.py --mode quote`. Older files without the packing keys are refused.
+- A manifest with several exports needs `--export-id`.
+
+**Mode B: `parse-doc`** reads an ICEGATE Shipping Bill or LEO, or a DGFT e-BRC or bank FIRC.
+- Extraction is rule-based first. It needs no AI and costs nothing. Required fields missing from the rules mean `extraction_status: NEEDS_REVIEW`.
+- Input is `.txt` or `.pdf`. PDF needs `pypdf`, which is pinned in `requirements.txt`. Without it the script refuses with a clear message, and the owner can pass a `.txt` export instead.
+- Output is `data/staging_approvals/export_doc_parsed_<DOC_ID>.json`, with `status: PENDING`, `approved_by: null` and an `erp_update_payload` marked `field_names_verified: false`. Nothing is written to ERPNext.
+- **AI fallback is opt-in and gated.** It runs only with `--ai-fallback`, only without `--dry-run`, and only for missing required fields. It needs a real `ANTHROPIC_API_KEY` (a blank or `CHANGE_ME…` value refuses), a complete `claude-haiku-5-5` price in `scripts/config/ai_pricing.json`, and governor state OK. Each call is logged with `log_ai_usage.py`. Stop and ask the owner before enabling it on the VPS (AGENTS.md §12).
+
+**Mode C: `rfd01-draft`** builds the CA review files for the period:
+- `rfd01_statement3_<YYYYMM>.csv` with the GST portal Statement 3 columns. Export type is WOPAY for LUT zero-rated rows and WPAY for IGST-paid rows. The WPAY eligible ITC is `0.00`. Realized amounts appear as `<CUR> <amount>`.
+- `gstr1_table6a_<YYYYMM>.csv`. Zero-rated rows, with the Integrated Tax column `TO_CONFIRM` for WPAY.
+- `rfd01_statement3_<YYYYMM>.meta.json` with `ca_verified: false`, the D9 banner, issues, excluded rows and totals.
+- Ledger rows are joined to the parsed Shipping Bill and e-BRC files in the staging folder. Blank port, date and realized fields are filled from the parsed record. Disagreements are raised as issues and are not overwritten.
+- Rows outside `--period` are excluded and listed. A GSTIN that fails the format check is flagged.
+- **CA-only upload.** The CA reviews and signs off the file before any upload to the GST portal. The file is not uploaded by this playbook.
+
 ## What must not happen
 
 - No live ERPNext write, FIRC or e-BRC submission, shipping bill filing or marketplace push from this playbook.
 - No zero-rated invoice while the LUT ARN is `TODO_LUT_ARN`.
 - No price or margin used for listing or quoting until the promoter has set the output to `APPROVED` and CA has signed off the LUT, incentive and FEMA treatment.
+- No GST portal upload of the RFD-01 statement or Table 6A until the CA has signed off (`ca_verified` true).
+- No CHA handover while `ready_to_send` is false in the packet metadata.
+- No AI fallback in `parse-doc` unless `--ai-fallback` is passed, the run is live, the API key is real and the governor is OK.
 - No real identifiers in fixtures, prompts or commits.
 - Stop and ask the owner before using any new external service or credential (AGENTS.md §12).
