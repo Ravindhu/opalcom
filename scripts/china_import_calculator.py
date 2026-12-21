@@ -23,6 +23,7 @@ from __future__ import annotations
 import argparse
 import csv
 import json
+import re
 import sys
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from pathlib import Path
@@ -122,12 +123,21 @@ def check_shipment_header(sid: str, lines: list[dict]) -> dict:
     return head
 
 
+def _has_word(haystack: str, phrase: str) -> bool:
+    """Whole-word match on letters, so 'pp' does not fire on 'shipping' and 'tea' does not fire on 'steam'.
+    Digits are not boundaries, so 'g pack' still matches '100g Pack'."""
+    pattern = r"(?<![a-z])" + re.escape(phrase.lower().strip()) + r"(?![a-z])"
+    return re.search(pattern, haystack) is not None
+
+
 def match_watchlists(text: str, rules: dict) -> list[dict]:
     flags = []
-    haystack = f" {text.lower()} "
+    haystack = text.lower()
     for regime, spec in rules["watchlists"].items():
+        if any(_has_word(haystack, x) for x in spec.get("exclude_if", [])):
+            continue
         for word in spec.get("keywords", []):
-            if word.lower() in haystack:
+            if _has_word(haystack, word):
                 flags.append({"regime": regime, "matched_keyword": word.strip()})
                 break
     return flags
@@ -185,6 +195,7 @@ def process_shipment(sid: str, lines: list[dict], rules: dict, dry_run: bool) ->
             "cbm_total": qty * cbm, "wt_total": qty * wt,
             "bcd_pct": dec(r["bcd_pct"], f"{r['sku_code']} bcd_pct"),
             "igst_pct": dec(r["igst_pct"], f"{r['sku_code']} igst_pct"),
+            "is_bulk": str(r.get("is_bulk_b2b", "")).strip().lower() in {"1", "true", "yes", "y"},
             "extra": {"net_quantity_label": r.get("net_quantity_label"), "mrp_inr": r.get("mrp_inr")},
         })
 
@@ -223,6 +234,9 @@ def process_shipment(sid: str, lines: list[dict], rules: dict, dry_run: bool) ->
                      ("true_landed_inr", true_line)):
             totals[k] += v
         flags = match_watchlists(f"{p['product_name']} {p['hsn_code']}", rules)
+        lmpc_spec = rules["watchlists"].get("LMPC", {})
+        if lmpc_spec.get("default_for_consumer_retail") and not p["is_bulk"] and not any(f["regime"] == "LMPC" for f in flags):
+            flags.append({"regime": "LMPC", "matched_keyword": "default: consumer retail (not flagged bulk/B2B)"})
         actions = [REQUIRED_ACTIONS[f["regime"]] for f in flags if f["regime"] in REQUIRED_ACTIONS]
         lmpc = None
         if any(f["regime"] == "LMPC" for f in flags):
@@ -270,6 +284,7 @@ def process_shipment(sid: str, lines: list[dict], rules: dict, dry_run: bool) ->
         "shipment_id": sid, "supplier_name": head["supplier_name"], "incoterm": head["incoterm"],
         "warnings": shipment_warnings,
         "currency": head["currency"], "fx_spot_inr": str(head["fx_rate_inr"]), "fx_effective_inr": str(fx_eff.quantize(Decimal("0.0001"))),
+        "fx_buffer_pct_used": str(rules["default_fx_buffer_pct"]),
         "status": "PENDING", "approved_by": None, "dry_run": dry_run, "generated_at": now_ist().isoformat(),
         "allocation_basis": "CBM" if use_cbm else "weight",
         "totals": {k: str(money(v)) for k, v in totals.items()},
@@ -313,10 +328,16 @@ def run(argv: list[str]) -> int:
     parser.add_argument("--dry-run", action="store_true", help="Dry run (outputs are PENDING either way; nothing is filed or posted).")
     parser.add_argument("--staging-dir", type=Path, default=DEFAULT_STAGING_DIR)
     parser.add_argument("--rules", type=Path, default=RULES_PATH)
+    parser.add_argument("--fx-buffer", type=float, default=None,
+                        help="Override FX buffer percent, e.g. 0 for the exact ICEGATE BoE rate. Default: rules file (1.5).")
     args = parser.parse_args(argv)
     load_env(REPO_ROOT / ".env")
     try:
         rules, warnings = load_rules(args.rules)
+        if args.fx_buffer is not None:
+            if not 0 <= args.fx_buffer <= 10:
+                raise ImportError_("--fx-buffer must be between 0 and 10 percent")
+            rules = {**rules, "default_fx_buffer_pct": args.fx_buffer}
         paths = discover(args.input)
         if not paths:
             raise ImportError_("no manifest files found")

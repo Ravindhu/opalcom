@@ -17,7 +17,7 @@
   "watchlists": {
     "BIS": {
       "description": "BIS certification (CRS / ISI) for listed electrical and consumer products",
-      "keywords": ["kettle", "heater", "iron", "charger", "adapter", "electric", "appliance", "helmet", "toy", "battery", "lamp", "bulb"],
+      "keywords": ["kettle", "heater", "iron", "charger", "adapter", "electric", "appliance", "helmet", "toy", "battery", "lamp", "bulb", "led", "light bar", "luminaire", "rechargeable", "li-ion", "power bank"],
       "hsn_prefixes": []
     },
     "WPC": {
@@ -27,17 +27,20 @@
     },
     "FSSAI": {
       "description": "FSSAI import clearance for food products",
-      "keywords": ["spice", "masala", "snack", "namkeen", "tea", "coffee", "supplement", "food", "edible", "honey", "oil", "candy", "chocolate"],
+      "keywords": ["edible", "food", "masala", "snack", "namkeen", "tea", "coffee", "beverage", "supplement", "honey", "oil", "candy", "chocolate"],
+      "exclude_if": ["organizer", "rack", "holder", "stand"],
       "hsn_prefixes": []
     },
     "CPCB_EPR": {
       "description": "CPCB Extended Producer Responsibility registration (plastic packaging, e-waste)",
-      "keywords": ["plastic", "e-waste", "bag", "pouch", "polybag", "battery", "lamp", "bulb"],
+      "keywords": ["plastic", "pp", "abs", "hdpe", "ldpe", "pet", "polybag", "e-waste", "bag", "pouch", "battery", "lamp", "bulb"],
       "hsn_prefixes": []
     },
     "LMPC": {
       "description": "Legal Metrology (Packaged Commodities) pre-shipment label: importer name and address, month and year of import, net quantity, MRP, customer care contact",
       "keywords": ["packaged", "pack of", "net weight", "sealed pack", "g pack", "gm pack", "ml pack", "kg pack", "spice", "masala", "snack", "namkeen", "tea", "coffee", "honey", "oil", "candy", "chocolate", "cosmetic", "shampoo", "cream"],
+      "default_for_consumer_retail": true,
+      "bulk_exempt_flag": "is_bulk_b2b",
       "hsn_prefixes": []
     }
   },

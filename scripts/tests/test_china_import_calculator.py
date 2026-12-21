@@ -22,10 +22,10 @@ def rules(**overrides):
         "default_port_code": "INMAA1",
         "watchlists": {
             "WPC": {"keywords": ["bluetooth", "earbud"]},
-            "FSSAI": {"keywords": ["masala", "spice"]},
-            "BIS": {"keywords": ["kettle"]},
-            "CPCB_EPR": {"keywords": ["packaging"]},
-            "LMPC": {"keywords": ["g pack"]},
+            "FSSAI": {"keywords": ["masala", "tea", "edible"], "exclude_if": ["organizer", "rack", "holder", "stand"]},
+            "BIS": {"keywords": ["kettle", "led", "light bar", "rechargeable"]},
+            "CPCB_EPR": {"keywords": ["plastic", "pp", "abs", "packaging"]},
+            "LMPC": {"keywords": ["g pack"], "default_for_consumer_retail": True, "bulk_exempt_flag": "is_bulk_b2b"},
         },
         "lmpc_required_fields": ["importer_name"],
     }
@@ -120,10 +120,43 @@ class ComplianceTests(unittest.TestCase):
         self.assertEqual(label["status"], "INCOMPLETE")
         self.assertIn("importer_name", label["missing_fields"])
 
-    def test_lmpc_label_only_for_lmpc_flagged_skus(self):
+    def test_consumer_retail_sku_gets_lmpc_by_default(self):
         out = cic.process_shipment("SHP-T-1", [row(product_name="Plain Item")], rules(), dry_run=True)
-        self.assertIsNone(out["compliance"][0]["lmpc_label"])
+        self.assertEqual(out["compliance"][0]["status"], "REVIEW")
+        self.assertIn("LMPC", [t["regime"] for t in out["compliance"][0]["triggers"]])
+        self.assertIsNotNone(out["compliance"][0]["lmpc_label"])
+
+    def test_bulk_b2b_sku_is_exempt_from_default_lmpc(self):
+        out = cic.process_shipment("SHP-T-1", [row(product_name="Plain Item", is_bulk_b2b="yes")], rules(), dry_run=True)
         self.assertEqual(out["compliance"][0]["status"], "CLEAR")
+        self.assertIsNone(out["compliance"][0]["lmpc_label"])
+
+    def test_whole_word_matching_avoids_substring_false_positives(self):
+        self.assertEqual(cic.match_watchlists("Shipping Carton Steam Cleaner", rules()), [])
+        self.assertEqual(cic.match_watchlists("Carpet Cleaner Environment", rules()), [])
+
+    def test_g_pack_still_matches_after_digit(self):
+        self.assertIn("LMPC", [f["regime"] for f in cic.match_watchlists("Garam Masala 100g Pack", rules())])
+
+    def test_kitchen_organizer_is_not_fssai_but_is_epr_and_bis_clean(self):
+        flags = {f["regime"] for f in cic.match_watchlists("360 Rotating Kitchen Spice Organizer (PP/ABS)", rules())}
+        self.assertNotIn("FSSAI", flags)
+        self.assertIn("CPCB_EPR", flags)
+
+    def test_real_masala_still_triggers_fssai(self):
+        flags = {f["regime"] for f in cic.match_watchlists("Masala Tea 100g", rules())}
+        self.assertIn("FSSAI", flags)
+
+    def test_led_light_bar_triggers_bis(self):
+        flags = {f["regime"] for f in cic.match_watchlists("Rechargeable Motion-Sensor LED Light Bar", rules())}
+        self.assertIn("BIS", flags)
+
+    def test_fx_buffer_override_changes_effective_rate(self):
+        base = cic.process_shipment("SHP-T-1", [row()], rules(default_fx_buffer_pct=1.5), dry_run=True)
+        exact = cic.process_shipment("SHP-T-1", [row()], rules(default_fx_buffer_pct=0), dry_run=True)
+        self.assertEqual(base["fx_effective_inr"], "81.2000")
+        self.assertEqual(exact["fx_effective_inr"], "80.0000")
+        self.assertEqual(exact["fx_buffer_pct_used"], "0")
 
     def test_bis_action_present_for_kettle(self):
         out = cic.process_shipment("SHP-T-1", [row(product_name="Electric Kettle")], rules(), dry_run=True)
