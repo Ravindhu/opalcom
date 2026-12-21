@@ -47,7 +47,8 @@ python3 scripts/export_calculator.py --mode fema-audit --input data/imports/expo
 
 - Margin % = margin / **net FX realization** (after the haircut). RoDTEP and Duty Drawback are not in the denominator.
 - Each line reports `core_margin_pct` (excludes RoDTEP and DBK) and `total_margin_pct` (includes them).
-- The floor is applied to the **total** margin only when both RoDTEP and DBK are CA-verified in `export_rules.json`. Until then it is applied to the **core** margin. The quote shows `margin_basis` and a warning for each export.
+- The floor is always applied to the **core** margin, excluding RoDTEP and DBK. This is an owner decision (2026-12-21) and does not change when the incentive rates are CA-verified.
+- RoDTEP and DBK are upside only, reported in `total_margin_pct`. They never lift a SKU over the floor. A SKU whose core margin is below 25% (or 28% for courier B2C) is rejected even if its total margin passes.
 
 ## Model 3: International courier B2C (CSB-IV / CSB-V)
 

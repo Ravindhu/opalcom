@@ -286,19 +286,32 @@ class FemaTests(unittest.TestCase):
         self.assertEqual(l["margin_basis"], "CORE_EXCLUDES_INCENTIVES")
         self.assertLess(D(l["core_margin_pct"]), D(l["total_margin_pct"]))
         self.assertEqual(D(l["margin_pct"]), D(l["core_margin_pct"]))
-        self.assertTrue(any("CORE margin" in w for w in out["warnings"]))
 
-    def test_total_margin_is_floor_basis_once_incentives_verified(self):
+    def test_floor_stays_on_core_margin_even_when_incentives_verified(self):
         r = rules()
         r["incentives"]["rodtep"]["default_pct"] = 10.0
         r["incentives"]["rodtep"]["ca_verified"] = True
         r["incentives"]["duty_drawback"]["ca_verified"] = True
         out = ec.process_export("EXP-T-1", [line()], r, D("0"))
         l = out["lines"][0]
-        self.assertEqual(l["margin_basis"], "TOTAL_INCLUDES_INCENTIVES")
-        self.assertEqual(D(l["margin_pct"]), D(l["total_margin_pct"]))
+        self.assertEqual(l["margin_basis"], "CORE_EXCLUDES_INCENTIVES")
+        self.assertEqual(D(l["margin_pct"]), D(l["core_margin_pct"]))
+        self.assertLess(D(l["core_margin_pct"]), D(l["total_margin_pct"]))
         # RoDTEP 10% of gross 80000 = 8000 added to realization
         self.assertEqual(D(l["rodtep_inr"]), D("8000.00"))
+
+    def test_incentive_upside_cannot_rescue_a_core_margin_breach(self):
+        r = rules()
+        r["incentives"]["rodtep"]["default_pct"] = 10.0
+        r["incentives"]["rodtep"]["ca_verified"] = True
+        r["incentives"]["duty_drawback"]["ca_verified"] = True
+        base = ec.process_export("EXP-T-1", [line()], rules(), D("0"))
+        core = D(base["lines"][0]["core_margin_pct"])
+        r["margin_floor_pct"]["B2B_CARGO"] = float(core) + 0.5
+        out = ec.process_export("EXP-T-1", [line()], r, D("0"))
+        l = out["lines"][0]
+        self.assertGreaterEqual(D(l["total_margin_pct"]), D(str(float(core) + 0.5)))
+        self.assertEqual(l["margin_status"], "REJECTED_BELOW_FLOOR")
 
     def test_margin_pct_uses_net_realization_as_denominator(self):
         out = ec.process_export("EXP-T-1", [line()], rules(), D("1"))

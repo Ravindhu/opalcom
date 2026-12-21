@@ -43,6 +43,7 @@
     "AMAZON_GLOBAL_FBA": 25.0,
     "B2C_COURIER_CSBV": 28.0
   },
+  "margin_floor_basis": "CORE margin, excluding RoDTEP and DBK. Owner decision 2026-12-21: the floor stays on core margin even after the incentive rates are CA-verified. RoDTEP and DBK are reported as upside in total_margin_pct only.",
   "courier_csbv_value_limit_inr": 1000000,
   "fema": {
     "standard_realization_limit_days": 270,

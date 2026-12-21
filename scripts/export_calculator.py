@@ -17,7 +17,7 @@ Formulas:
   Total cost        = ex-factory + export packaging + allocated freight + allocated insurance + allocated CHA/port
   Core margin %     = (Net INR realization - Total cost) / Net INR realization           (excludes incentives)
   Total margin %    = (Net INR realization + RoDTEP + DBK - Total cost) / Net INR realization (includes incentives)
-  Floor decision    = Total margin % only when RoDTEP and DBK are both CA-verified; otherwise Core margin %
+  Floor decision    = Core margin % ALWAYS (owner decision 2026-12-21). RoDTEP and DBK are upside, reported in Total margin % only.
   Freight, CHA      = allocated by CBM x qty (weight x qty if no CBM), insurance by gross value
 """
 from __future__ import annotations
@@ -146,9 +146,7 @@ def process_export(eid: str, lines: list[dict], rules: dict, haircut_pct: Decima
     floor = Decimal(str(rules["margin_floor_pct"][model]))
     rodtep_default = Decimal(str(rules["incentives"]["rodtep"]["default_pct"]))
     dbk_default = Decimal(str(rules["incentives"]["duty_drawback"]["default_pct"]))
-    incentives_verified = bool(rules["incentives"]["rodtep"].get("ca_verified")) and bool(rules["incentives"]["duty_drawback"].get("ca_verified"))
-    if not incentives_verified:
-        warnings.append("Margin floor is applied to CORE margin (excluding RoDTEP and DBK) because the incentive rates are not CA-verified. Total margin is reported for information.")
+    # The floor always applies to core margin (owner decision 2026-12-21). RoDTEP and DBK are upside only.
 
     rows = []
     for r in lines:
@@ -201,8 +199,8 @@ def process_export(eid: str, lines: list[dict], rules: dict, haircut_pct: Decima
         total_margin = money(x["net_inr"] + rodtep + dbk - cost)
         core_pct = pct_of(core_margin, x["net_inr"])
         total_pct = pct_of(total_margin, x["net_inr"])
-        margin = total_margin if incentives_verified else core_margin
-        margin_pct = total_pct if incentives_verified else core_pct
+        margin = core_margin
+        margin_pct = core_pct
         margin_status = "PASS" if margin_pct >= floor else "REJECTED_BELOW_FLOOR"
 
         if gst_mode == "LUT_ZERO_RATED":
@@ -231,7 +229,7 @@ def process_export(eid: str, lines: list[dict], rules: dict, haircut_pct: Decima
             "total_cost_inr": str(money(cost)), "margin_inr": str(margin), "margin_pct": str(margin_pct),
             "core_margin_inr": str(core_margin), "core_margin_pct": str(core_pct),
             "total_margin_inr": str(total_margin), "total_margin_pct": str(total_pct),
-            "margin_basis": "TOTAL_INCLUDES_INCENTIVES" if incentives_verified else "CORE_EXCLUDES_INCENTIVES",
+            "margin_basis": "CORE_EXCLUDES_INCENTIVES",
             "margin_floor_pct": str(floor), "margin_status": margin_status,
             "gst": gst, "compliance_status": compliance_status, "triggers": flags,
             "shipping_bill": {"shipping_bill_no": "PENDING_FILING", "shipping_bill_date": "PENDING_FILING", "port_code": port_code},

@@ -29,6 +29,10 @@
   * **COD block:** on COD orders above `₹1,500`, a courier whose zone RTO rate is above `10%` is not recommended. The threshold lives in `data/rate_cards/courier_rates.json` (`policy`).
   * **Zones (MVP):** state-based (`state_zone_map`, with `default_zone` for unmapped states). Pincode-level zones are deferred.
   * **Dispute sheets:** `weight_disputes_<YYYYMMDD>.csv` lists only AWBs with a recoverable overcharge above zero. Over-master-weight AWBs with no recoverable amount are counted in the summary, not disputed.
+* **Export margin floor (CONFIRMED 2026-12-21, owner):**
+  * **Floor basis:** the 25% (B2B Cargo and Amazon Global FBA) and 28% (B2C courier CSB-V) net margin floors apply to `core_margin_pct`, which excludes RoDTEP and Duty Drawback. This holds even after the incentive rates are CA-verified.
+  * **Incentives as upside:** RoDTEP and DBK are reported in `total_margin_pct` only. They never lift a SKU over the floor.
+  * **FEMA warnings:** standard exports warn at day 210 (270-day limit). Overseas FBA warehouse stock warns at day 390 (450-day limit). Both are 60 days before the limit.
 
 ---
 
