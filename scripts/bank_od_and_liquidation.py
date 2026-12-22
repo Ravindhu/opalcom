@@ -171,6 +171,34 @@ def dead_stock_bundles(rows: list[dict], rules: dict, as_of: date) -> list[dict]
     return proposals
 
 
+SEVERITY_BY_BAND = {0: "info", 1: "warning", 2: "danger"}
+
+
+def aging_alerts(rows: list[dict], rules: dict, as_of: date) -> list[dict]:
+    """FR-21: dead-stock aging alerts at 30, 60 and 90 days since last sale. Read-only; each alert is informational."""
+    bands = sorted(int(d) for d in rules["dead_stock"]["aging_alert_days"])
+    alerts = []
+    for r in rows:
+        qty = int(r["qty_on_hand"])
+        days = int(r["days_since_last_sale"])
+        if qty <= 0 or days < bands[0]:
+            continue
+        reached = [d for d in bands if days >= d]
+        band_idx = len(reached) - 1
+        cost = dec(r["unit_cost_inr"], "unit_cost")
+        alerts.append({
+            "sku_code": r["sku_code"].strip(),
+            "days_since_last_sale": days,
+            "band_days": reached[-1],
+            "severity": SEVERITY_BY_BAND.get(min(band_idx, 2), "danger"),
+            "qty_on_hand": qty,
+            "value_at_cost_inr": money(cost * qty),
+            "as_of": as_of.isoformat(),
+        })
+    order = {"danger": 0, "warning": 1, "info": 2}
+    return sorted(alerts, key=lambda a: (order[a["severity"]], -Decimal(a["value_at_cost_inr"])))
+
+
 def _price_bundle(s: dict, b: dict, units: int, rules: dict, floor: Decimal, as_of: date) -> dict:
     list_total = s["price"] + b["price"]
     chosen = None

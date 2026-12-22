@@ -275,6 +275,10 @@ def bank_step(input_dir: Path, staging_dir: Path | None) -> Step:
     return step
 
 
+def proposals_staged(proposals: list[dict]) -> list[dict]:
+    return [p for p in proposals if p["status"] == "PROPOSED"]
+
+
 def dead_stock_step(input_dir: Path, staging_dir: Path | None) -> Step:
     def step(_results: dict) -> dict:
         src = _first(input_dir, AUTOMATION_GLOBS["dead-stock"])
@@ -292,7 +296,15 @@ def dead_stock_step(input_dir: Path, staging_dir: Path | None) -> Step:
                 files.append(str(stage_pending(staging_dir or DEFAULT_STAGING_DIR,
                                                f"dead_stock_bundle_{p['slow_sku']}_{p['bestseller_sku']}_{today:%Y%m%d}.json",
                                                "dead_stock_bundle_proposal", p)))
-        return {"status": "OK", "file": src.name, "bundles_proposed": len(files), "proposals": files}
+        alerts = bol.aging_alerts(rows, load_automation_rules(), today)
+        aging_path = None
+        if alerts:
+            aging_path = str(stage_pending(staging_dir or DEFAULT_STAGING_DIR,
+                                           f"dead_stock_aging_{today:%Y%m%d}.json", "dead_stock_aging_report",
+                                           {"alerts": alerts, "ca_verified": False, "live_effect": "none"}))
+            files.append(aging_path)
+        return {"status": "OK", "file": src.name, "bundles_proposed": len(proposals_staged(proposals)), "aging_alerts": len(alerts),
+                "proposals": files}
 
     return step
 

@@ -40,7 +40,8 @@
     ],
     "top_bestsellers": 5,
     "coupon_valid_days": 30,
-    "bundle_units_cap": 20
+    "bundle_units_cap": 20,
+    "aging_alert_days": [30, 60, 90]
   },
   "erp": {
     "price_list": "Standard Selling",

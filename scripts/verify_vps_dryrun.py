@@ -313,6 +313,23 @@ def check_export_documents() -> None:
                "" if ok else f"exit {code}; {err.strip()[:200]}")
 
 
+def check_dead_stock_aging() -> None:
+    """FR-21: aging bands 30/60/90 produce info/warning/danger, read-only, from the real rules file."""
+    sys.path.insert(0, str(SCRIPTS))
+    try:
+        import bank_od_and_liquidation as bol
+        from config_util import load_automation_rules
+        from datetime import date
+        rows = [{"sku_code": f"S{d}", "qty_on_hand": "3", "unit_cost_inr": "10", "days_since_last_sale": str(d)}
+                for d in (29, 30, 60, 90)]
+        got = {a["sku_code"]: a["severity"] for a in bol.aging_alerts(rows, load_automation_rules(), date(2026, 12, 22))}
+        ok = got == {"S30": "info", "S60": "warning", "S90": "danger"}
+        record("PASS" if ok else "FAIL", "dead-stock aging alerts at 30/60/90 days map to info/warning/danger",
+               "" if ok else f"got {got}")
+    except Exception as exc:  # noqa: BLE001
+        record("FAIL", "dead-stock aging alerts at 30/60/90 days map to info/warning/danger", str(exc)[:200])
+
+
 def check_deploy_executor_units() -> None:
     """Executor unit files exist, run --live, use a 15-minute interval, and install.sh ships them disabled."""
     svc = REPO_ROOT / "deploy" / "opalcom-executor.service"
@@ -763,6 +780,7 @@ def main(argv: list[str] | None = None) -> int:
     check_automation_suite()
     check_bootstrap_and_executor()
     check_deploy_executor_units()
+    check_dead_stock_aging()
     check_inspect_fixtures()
     pending = check_dry_runs()
     pending += check_full_cycle()
