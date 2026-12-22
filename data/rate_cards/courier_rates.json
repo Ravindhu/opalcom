@@ -28,10 +28,11 @@
       "SK",
       "TR",
       "JK",
-      "LA"
+      "LA",
+      "LD",
+      "AN"
     ],
     "rest_of_india": [
-      "AN",
       "BR",
       "CH",
       "CG",
@@ -43,7 +44,6 @@
       "HR",
       "HP",
       "JH",
-      "LD",
       "MP",
       "MH",
       "OD",

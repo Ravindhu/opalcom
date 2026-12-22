@@ -1,5 +1,5 @@
 {
-  "_notes": "Model prices for cost logging. Haiku 5.5 values are the standard tier (prompts up to 100,000 tokens) from platform.claude.com pricing, checked 2026-12-22. Prompts above 100K tokens are refused by ai_fallback. usd_inr is an owner-supplied fixed rate. Sonnet stays null until confirmed.",
+  "_notes": "Model prices for cost logging. Haiku 5.5 values are the standard tier (prompts up to 100,000 tokens) from platform.claude.com pricing, checked 2026-12-22 and confirmed by the owner (verified: true). Prompts above 100K tokens are refused by ai_fallback. usd_inr is an owner-supplied fixed rate. Sonnet stays null until confirmed.",
   "usd_inr": "86.0",
   "models": {
     "claude-sonnet-5-5": {
@@ -10,5 +10,6 @@
       "input_usd_per_mtok": "0.10",
       "output_usd_per_mtok": "0.50"
     }
-  }
+  },
+  "verified": true
 }

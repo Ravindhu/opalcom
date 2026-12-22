@@ -41,8 +41,8 @@ def gate(today: date, *, usage_path: Path = DEFAULT_USAGE_LOG, config_path: Path
         raise AiFallbackError("ANTHROPIC_API_KEY is blank or a placeholder; live AI fallback refused")
     pricing = json.loads(pricing_path.read_text(encoding="utf-8")) if pricing_path.exists() else {}
     price = pricing.get("models", {}).get(HAIKU, {})
-    if pricing.get("usd_inr") in (None, "") or any(price.get(k) in (None, "") for k in ("input_usd_per_mtok", "output_usd_per_mtok")):
-        raise AiFallbackError(f"AI prices for {HAIKU} are not confirmed in ai_pricing.json; live AI fallback refused")
+    if pricing.get("verified") is not True or pricing.get("usd_inr") in (None, "") or any(price.get(k) in (None, "") for k in ("input_usd_per_mtok", "output_usd_per_mtok")):
+        raise AiFallbackError(f"AI prices for {HAIKU} are not owner-verified in ai_pricing.json; live AI fallback refused")
     state = governor_status(today, usage_path, config_path)
     if state["state"] != "OK":
         raise AiFallbackError(f"AI cost governor state is {state['state']}; non-critical live parsing halted")

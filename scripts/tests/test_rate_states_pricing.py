@@ -1,6 +1,7 @@
 """Tests for state coverage, unknown-state fallback, MRP-capped nudges and AI price limits."""
 import json
 import sys
+from datetime import date
 import unittest
 from decimal import Decimal
 from pathlib import Path
@@ -30,8 +31,8 @@ class StateCoverageTests(unittest.TestCase):
         self.assertEqual(set(CARD["state_aliases"].values()) - mapped, set())
 
     def test_union_territories_have_explicit_zones(self):
-        expected = {"DL": "rest_of_india", "CH": "rest_of_india", "PY": "south_metro", "LD": "rest_of_india",
-                    "AN": "rest_of_india", "DN": "rest_of_india", "DD": "rest_of_india", "JK": "ne_jk", "LA": "ne_jk"}
+        expected = {"DL": "rest_of_india", "CH": "rest_of_india", "PY": "south_metro", "LD": "ne_jk",
+                    "AN": "ne_jk", "DN": "rest_of_india", "DD": "rest_of_india", "JK": "ne_jk", "LA": "ne_jk"}
         for code, zone in expected.items():
             with self.subTest(code=code):
                 self.assertEqual(resolve_zone(code, CARD), (zone, True))
@@ -84,6 +85,17 @@ class BuyboxMrpCapTests(unittest.TestCase):
 
 
 class AiLimitTests(unittest.TestCase):
+    def test_unverified_pricing_refuses_live_fallback(self):
+        import tempfile
+        d = Path(tempfile.mkdtemp())
+        data = json.loads((REPO_ROOT / "scripts" / "config" / "ai_pricing.json").read_text(encoding="utf-8"))
+        data.pop("verified", None)
+        pricing_path = d / "ai_pricing.json"
+        pricing_path.write_text(json.dumps(data), encoding="utf-8")
+        with self.assertRaisesRegex(ai_fallback.AiFallbackError, "not owner-verified"):
+            ai_fallback.gate(date(2026, 12, 22), usage_path=d / "usage.json",
+                             pricing_path=pricing_path, env={"ANTHROPIC_API_KEY": "sk-ant-api03-test0000000000000000"})
+
     PRICING = json.loads((REPO_ROOT / "scripts" / "config" / "ai_pricing.json").read_text(encoding="utf-8"))
 
     def test_standard_tier_price_in_inr(self):
