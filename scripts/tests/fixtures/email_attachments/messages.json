@@ -1,0 +1,13 @@
+{
+  "_notes": "Fake mailbox for dry-runs. Sender domains and attachment contents are invented; no real customer or bank data.",
+  "messages": [
+    {"message_id": "<settle-aug-0001@marketplace.example>", "sender": "reports@amazon.example", "subject": "Settlement report August", "attachments": [{"filename": "amazon_settlement_aug.csv"}]},
+    {"message_id": "<orders-aug-0002@marketplace.example>", "sender": "seller@meesho.example", "subject": "Daily order report", "attachments": [{"filename": "meesho_orders_20260821.csv"}]},
+    {"message_id": "<cha-0003@cha.example>", "sender": "ops@cha.example", "subject": "Shipping bill for EXP-B2B-01", "attachments": [{"filename": "shipping_bill_sample.txt"}]},
+    {"message_id": "<bank-0004@bank.example>", "sender": "ebrc@bank.example", "subject": "e-BRC copy", "attachments": [{"filename": "ebrc_sample.txt"}]},
+    {"message_id": "<supplier-0005@factory.example>", "sender": "sales@factory.example", "subject": "Proforma invoice PI-2026-0007", "attachments": [{"filename": "pi_sample_factory.txt"}]},
+    {"message_id": "<unknown-0006@spam.example>", "sender": "promo@spam.example", "subject": "Hello", "attachments": [{"filename": "photo.exe"}]},
+    {"message_id": "<settle-aug-0001@marketplace.example>", "sender": "reports@amazon.example", "subject": "Settlement report August (re-sent)", "attachments": [{"filename": "amazon_settlement_aug.csv"}]},
+    {"subject": "Missing message id", "sender": "x@example.com", "attachments": []}
+  ]
+}

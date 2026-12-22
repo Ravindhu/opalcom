@@ -131,3 +131,16 @@
   * `30 Days`: Watchlist flag
   * `60 Days`: Auto-propose bundle with Hero SKU or `10%–15%` clearance coupon on Meesho/Webstore
   * `90 Days`: Mandatory clearance markdown before FBA/FBF long-term storage penalties apply
+
+## Autonomous operations suite (build spec, CLAUDE.md §2A / D8)
+
+- Every script defaults to dry-run and PENDING. Generating a proposal never executes it.
+- Live writes need BOTH the `--live` flag AND `OPALCOM_LIVE_ENABLED=1`. Execution also needs an `APPROVED` record (set through `telegram_approver.py` or the staging file).
+- Approval changes status only. Execution is a separate, audited step.
+- Shared rules: `scripts/config/automation_rules.json` (margin floors, ad and COD thresholds, DP percentages, dead-stock rules). `ca_verified` stays false until the owner and CA review them.
+- Email routing: `scripts/config/email_routes.json`. Ledger: `data/processed_emails.json`.
+- Courier to Shiprocket ID map: `scripts/config/shiprocket_couriers.json`. Null IDs refuse live booking.
+- Ship-to details for live booking are read from `data/imports/shiprocket_details/<SO>.json`. They are never staged.
+- Telegram access: `TELEGRAM_CHAT_ID` plus `TELEGRAM_ALLOWED_USER_IDS`. Empty refuses everyone.
+- The Haiku fallback is off unless `--ai-fallback` is passed. It needs confirmed Haiku prices in `scripts/config/ai_pricing.json`, which are null until the owner enters them.
+- Bank drawing power is CALCULATED ONLY and is never shown as bank-approved.

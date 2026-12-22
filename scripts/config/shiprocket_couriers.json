@@ -1,0 +1,10 @@
+{
+  "_notes": "Maps the courier names used by courier_rates.json to Shiprocket courier_company_id values. UNVERIFIED: a null id means live booking refuses for that courier (fail closed). Fill from the Shiprocket panel after owner review.",
+  "courier_company_id": {
+    "bluedart": null,
+    "delhivery": null,
+    "dtdc": null,
+    "shadowfax": null,
+    "xpressbees": null
+  }
+}

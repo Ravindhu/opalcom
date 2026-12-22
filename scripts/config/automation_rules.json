@@ -1,0 +1,45 @@
+{
+  "_notes": "Thresholds for the autonomous margin, ad, COD, bank and dead-stock controllers. Mirrors CLAUDE.md \u00a72C, \u00a73B and \u00a76-\u00a78 of the build spec. ca_verified stays false until the owner and CA review the numbers. Change only with owner approval.",
+  "ca_verified": false,
+  "margin": {
+    "floor_pct": {
+      "MARKETPLACE": "25.0",
+      "STOREFRONT": "28.0"
+    },
+    "scale_min_post_ad_margin_pct": "30.0",
+    "default_gst_pct": "18",
+    "default_channel_fee_pct": "0"
+  },
+  "ads": {
+    "stock_cover_pause_days": "7",
+    "stock_cover_scale_days": "21",
+    "scale_budget_pct": "15",
+    "reduce_bid_pct": "15",
+    "_notes": "reduce_bid_pct: proposed bid cut when TACoS erodes margin below the floor. Owner to confirm the value."
+  },
+  "buybox": {
+    "nudge_inr": "1.00"
+  },
+  "cod": {
+    "order_value_threshold_inr": "1500",
+    "zone_rto_threshold_pct": "10"
+  },
+  "bank": {
+    "neft_match_window_days": 2,
+    "dp_stock_pct": "75",
+    "dp_receivables_pct": "80",
+    "dp_receivable_max_age_days": 90
+  },
+  "dead_stock": {
+    "unsold_days_threshold": 60,
+    "bundle_net_margin_floor_pct": "20.0",
+    "discount_steps_pct": [
+      "10",
+      "15",
+      "20"
+    ],
+    "top_bestsellers": 5,
+    "coupon_valid_days": 30,
+    "bundle_units_cap": 20
+  }
+}

@@ -33,6 +33,7 @@ from ai_cost_governor import status as governor_status
 from common import DEFAULT_STAGING_DIR, REPO_ROOT, TWO_PLACES, load_env, now_ist, payload_hash
 from export_calculator import MANIFEST_COLUMNS, RULES_PATH, ExportError, group, load_rules, money, num, process_export, read_rows
 from log_ai_usage import record_call
+import ai_fallback
 
 FIXTURES = REPO_ROOT / "scripts" / "tests" / "fixtures"
 PRICING_PATH = REPO_ROOT / "scripts" / "config" / "ai_pricing.json"
@@ -328,47 +329,23 @@ def build_cha_packet(costing: dict, rules: dict, out_dir: Path, dry_run: bool) -
 # ---------- Mode B: Shipping bill / e-BRC parser ----------
 
 def ai_gate(today: date, usage_path: Path, config_path: Path, pricing_path: Path) -> tuple[str, dict]:
-    key = os.environ.get("ANTHROPIC_API_KEY", "")
-    if not key or key.upper().startswith("CHANGE_ME"):
-        raise ExportError("ANTHROPIC_API_KEY is blank or a placeholder; live AI fallback refused")
-    pricing = json.loads(pricing_path.read_text(encoding="utf-8")) if pricing_path.exists() else {}
-    price = pricing.get("models", {}).get(HAIKU, {})
-    if pricing.get("usd_inr") in (None, "") or any(price.get(k) in (None, "") for k in ("input_usd_per_mtok", "output_usd_per_mtok")):
-        raise ExportError(f"AI pricing for {HAIKU} is incomplete in ai_pricing.json; live AI fallback refused")
-    gov = governor_status(today, usage_path, config_path)
-    if gov["state"] != "OK":
-        raise ExportError(f"AI cost governor state is {gov['state']}; non-critical live parsing halted")
-    return key, pricing
+    try:
+        return ai_fallback.gate(today, usage_path=usage_path, config_path=config_path, pricing_path=pricing_path)
+    except ai_fallback.AiFallbackError as exc:
+        raise ExportError(str(exc)) from None
 
 
 def call_haiku_extract(text: str, fields: list[str], api_key: str) -> tuple[dict, int, int]:
     prompt = ("Extract the fields below from the export document. Reply with one JSON object using exactly these keys. "
               "Use null when a value is absent. No commentary.\nFields: " + ", ".join(fields) + "\n\nDocument:\n" + text[:12000])
-    body = json.dumps({"model": HAIKU, "max_tokens": 400, "messages": [{"role": "user", "content": prompt}]}).encode("utf-8")
-    request = urllib.request.Request(API_URL, data=body, method="POST", headers={
-        "x-api-key": api_key, "anthropic-version": "2023-06-01", "content-type": "application/json",
-    })
     try:
-        with urllib.request.urlopen(request, timeout=60) as response:
-            payload = json.loads(response.read().decode("utf-8"))
-    except (urllib.error.URLError, TimeoutError, OSError) as exc:
-        raise ExportError(f"model call failed: {type(exc).__name__}") from None
-    match = re.search(r"\{.*\}", payload["content"][0]["text"], re.DOTALL)
-    if not match:
-        raise ExportError("model reply contained no JSON object")
-    try:
-        data = json.loads(match.group(0))
-    except json.JSONDecodeError:
-        raise ExportError("model reply JSON could not be parsed") from None
-    usage = payload.get("usage", {})
-    return data, int(usage.get("input_tokens", 0)), int(usage.get("output_tokens", 0))
+        return ai_fallback.call_json(prompt, api_key)
+    except ai_fallback.AiFallbackError as exc:
+        raise ExportError(str(exc)) from None
 
 
 def haiku_cost_inr(input_tokens: int, output_tokens: int, pricing: dict) -> Decimal:
-    price = pricing["models"][HAIKU]
-    usd = (Decimal(input_tokens) * Decimal(str(price["input_usd_per_mtok"]))
-           + Decimal(output_tokens) * Decimal(str(price["output_usd_per_mtok"]))) / Decimal(1_000_000)
-    return (usd * Decimal(str(pricing["usd_inr"]))).quantize(TWO_PLACES)
+    return ai_fallback.cost_inr(input_tokens, output_tokens, pricing)
 
 
 def erp_update_payload(doc_type: str, fields: dict) -> dict:

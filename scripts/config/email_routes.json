@@ -1,0 +1,38 @@
+{
+  "_notes": "Attachment routing for scripts/fetch_email_reports.py. Rules are checked in order; the first match wins. A rule matches when every condition it sets holds: sender_contains (any of), keywords (any of, in the subject or the file name, case-insensitive) and extensions. Unmatched attachments are never saved.",
+  "max_attachment_bytes": 25000000,
+  "routes": [
+    {
+      "category": "marketplace_settlement",
+      "dest": "data/imports/settlements",
+      "sender_contains": ["amazon", "flipkart", "meesho", "razorpay"],
+      "keywords": ["settlement", "payout"],
+      "extensions": ["csv", "xlsx"],
+      "post": null
+    },
+    {
+      "category": "marketplace_orders",
+      "dest": "data/imports/orders",
+      "sender_contains": ["amazon", "flipkart", "meesho"],
+      "keywords": ["order", "sales report"],
+      "extensions": ["csv", "xlsx"],
+      "post": null
+    },
+    {
+      "category": "export_document",
+      "dest": "data/imports/exports/docs",
+      "sender_contains": [],
+      "keywords": ["shipping bill", "ebrc", "e-brc", "firc", "leo"],
+      "extensions": ["pdf", "txt"],
+      "post": "parse-doc"
+    },
+    {
+      "category": "china_proforma",
+      "dest": "data/imports/shipments/pi_raw",
+      "sender_contains": [],
+      "keywords": ["proforma", "pro-forma", "pi_", "pi-"],
+      "extensions": ["pdf", "txt"],
+      "post": null
+    }
+  ]
+}

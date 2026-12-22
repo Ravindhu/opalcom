@@ -5,3 +5,6 @@ boto3==1.45.3
 
 # PDF parsing for export documents (scripts/export_doc_automation.py). Pinned; the parser falls back to plain text when absent.
 pypdf==6.17.0
+
+# Print-ready LMPC sticker PDFs (scripts/lmpc_pdf.py). Pinned; without it the sticker falls back to HTML and says no PDF was produced.
+reportlab==5.0.1

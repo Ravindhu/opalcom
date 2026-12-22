@@ -30,7 +30,7 @@ from pathlib import Path
 from typing import Callable
 
 from ai_cost_governor import status as ai_status
-from common import REPO_ROOT, load_env, now_ist
+from common import DEFAULT_STAGING_DIR, REPO_ROOT, load_env, now_ist
 from send_digest import deliver
 
 HERE = Path(__file__).resolve().parent
@@ -143,6 +143,160 @@ def digest_step(notify: bool) -> Step:
     return step
 
 
+
+# ---- Autonomous suite steps (build spec §1, §3, §6-§8). All local; PENDING outputs only. ----
+# Each step runs only when its input file is present in the input folder (fixtures in the verifier run).
+AUTOMATION_GLOBS = {
+    "wave-picker": "*open_sales_orders*",
+    "cod-firewall": "*cod_orders*",
+    "shiprocket-stage": "*shiprocket_orders*",
+    "ad-margin": "*ad_sku_metrics*",
+    "bank-od": "*bank_statement*",
+    "dead-stock": "*inventory_aging*",
+}
+PACKAGING_BOM = REPO_ROOT / "data" / "packaging_bom.json"
+LEDGER_EMAILS = REPO_ROOT / "data" / "processed_emails.json"
+SKIP = "SKIPPED"
+
+
+def _first(input_dir: Path, pattern: str) -> Path | None:
+    matches = sorted(input_dir.glob(pattern)) if input_dir.exists() else []
+    return matches[0] if matches else None
+
+
+def email_step(dry_run: bool, staging_dir: Path | None) -> Step:
+    """Dry-run only inside the full cycle. Live IMAP runs on its own timer (fetch_email_reports.py --live)."""
+
+    def step(_results: dict) -> dict:
+        if not dry_run:
+            return {"status": SKIP, "reason": "live email fetch runs on its own timer", "files": [], "proposals": []}
+        import fetch_email_reports as fer  # noqa: PLC0415
+        report = fer.process_messages(fer.fixture_messages(), load_bytes=fer.fixture_loader, config=fer.load_routes(),
+                                      ledger_path=LEDGER_EMAILS, staging_dir=staging_dir or DEFAULT_STAGING_DIR,
+                                      repo_root=REPO_ROOT, dry_run=True, runner=None)
+        return {"status": "OK", "saved": len(report["saved"]), "skipped": len(report["skipped"]),
+                "errors": len(report["errors"]), "proposals": []}
+
+    return step
+
+
+def wave_step(input_dir: Path, staging_dir: Path | None) -> Step:
+    def step(_results: dict) -> dict:
+        src = _first(input_dir, AUTOMATION_GLOBS["wave-picker"])
+        if src is None:
+            return {"status": SKIP, "reason": f"no file matching {AUTOMATION_GLOBS['wave-picker']}", "files": [], "proposals": []}
+        if not PACKAGING_BOM.exists():
+            return {"status": SKIP, "reason": "data/packaging_bom.json not configured; no material issues staged", "files": [], "proposals": []}
+        import wave_picker as wp  # noqa: PLC0415
+        bom, stock = wp.load_bom(PACKAGING_BOM)
+        plan = wp.plan_wave(wp.read_orders_csv(src), bom, stock)
+        out = wp.write_outputs(plan, staging_dir or DEFAULT_STAGING_DIR, now_ist().strftime("%Y%m%d"), dry_run=True)
+        return {"status": "OK", "file": src.name, "picks": sum(1 for r in plan["picklist"] if r["decision"] == "PICK"),
+                "blocked": len(plan["blocked"]), "files_written": len(out["picklist_files"]) + len(out["material_issue_files"]),
+                "proposals": out["material_issue_files"]}
+
+    return step
+
+
+def cod_step(input_dir: Path, staging_dir: Path | None) -> Step:
+    def step(_results: dict) -> dict:
+        src = _first(input_dir, AUTOMATION_GLOBS["cod-firewall"])
+        if src is None:
+            return {"status": SKIP, "reason": f"no file matching {AUTOMATION_GLOBS['cod-firewall']}", "files": [], "proposals": []}
+        import cod_firewall as cf  # noqa: PLC0415
+        from courier_rate_analyzer import load_card, RATE_CARD  # noqa: PLC0415
+        from config_util import load_automation_rules  # noqa: PLC0415
+        card, _ = load_card(RATE_CARD)
+        decisions = [cf.decide(o, card, load_automation_rules()) for o in cf.load_orders(src)]
+        files = cf.stage_decisions(decisions, staging_dir or DEFAULT_STAGING_DIR, now_ist().strftime("%Y%m%d"))
+        return {"status": "OK", "file": src.name, "counts": {k: sum(1 for d in decisions if d["decision"] == k) for k in cf.DECISIONS},
+                "proposals": files}
+
+    return step
+
+
+def shiprocket_step(input_dir: Path, staging_dir: Path | None) -> Step:
+    """Stages AWB proposals only. The firewall runs inside stage_booking, so no order can skip it."""
+
+    def step(_results: dict) -> dict:
+        src = _first(input_dir, AUTOMATION_GLOBS["shiprocket-stage"])
+        if src is None:
+            return {"status": SKIP, "reason": f"no file matching {AUTOMATION_GLOBS['shiprocket-stage']}", "files": [], "proposals": []}
+        import sync_shiprocket as sr  # noqa: PLC0415
+        from courier_rate_analyzer import load_card, RATE_CARD  # noqa: PLC0415
+        from config_util import load_automation_rules  # noqa: PLC0415
+        card, _ = load_card(RATE_CARD)
+        results = [sr.stage_booking(o, card, load_automation_rules(), {}, dry_run=True, stamp=now_ist().strftime("%Y%m%d"),
+                                    staging_dir=staging_dir or DEFAULT_STAGING_DIR) for o in sr.read_orders(src)]
+        outcomes: dict[str, int] = {}
+        for r in results:
+            outcomes[r["outcome"]] = outcomes.get(r["outcome"], 0) + 1
+        staged = [r["file"] for r in results if r["outcome"] == "STAGED"]
+        return {"status": "OK", "file": src.name, "outcomes": outcomes, "proposals": staged}
+
+    return step
+
+
+def ad_step(input_dir: Path, staging_dir: Path | None) -> Step:
+    def step(_results: dict) -> dict:
+        src = _first(input_dir, AUTOMATION_GLOBS["ad-margin"])
+        if src is None:
+            return {"status": SKIP, "reason": f"no file matching {AUTOMATION_GLOBS['ad-margin']}", "files": [], "proposals": []}
+        import ad_margin_controller as amc  # noqa: PLC0415
+        from config_util import load_automation_rules  # noqa: PLC0415
+        out = amc.run_controller(amc.read_metrics(src), load_automation_rules(), staging_dir or DEFAULT_STAGING_DIR,
+                                 now_ist().strftime("%Y%m%d"), dry_run=True)
+        return {"status": "OK", "file": src.name, "skus": out["skus"], "proposal_count": out["proposal_count"],
+                "proposals": out["files"]}
+
+    return step
+
+
+def bank_step(input_dir: Path, staging_dir: Path | None) -> Step:
+    def step(_results: dict) -> dict:
+        bank = _first(input_dir, AUTOMATION_GLOBS["bank-od"])
+        settle = _first(input_dir, "*settlements*")
+        dp = _first(input_dir, "*dp_inputs*")
+        if not (bank and settle and dp):
+            return {"status": SKIP, "reason": "needs bank statement, settlements and dp_inputs files", "files": [], "proposals": []}
+        import bank_od_and_liquidation as bol  # noqa: PLC0415
+        from config_util import load_automation_rules  # noqa: PLC0415
+        from approval_store import stage_pending  # noqa: PLC0415
+        rules = load_automation_rules()
+        recon = bol.reconcile(bol.read_csv(bank, ["txn_date", "description", "debit_inr", "credit_inr", "utr"]),
+                              bol.read_csv(settle, ["channel", "settlement_id", "settlement_date", "amount_inr", "utr"]),
+                              int(rules["bank"]["neft_match_window_days"]))
+        dpr = bol.drawing_power(json.loads(dp.read_text(encoding="utf-8")), rules)
+        path = stage_pending(staging_dir or DEFAULT_STAGING_DIR, f"bank_od_{now_ist():%Y%m%d}.json", "bank_od_report",
+                             {"reconciliation": recon, "drawing_power": dpr, "ca_verified": False})
+        return {"status": "OK", "reconciliation_summary": recon["summary"], "drawing_power_inr": dpr["breakdown"]["drawing_power_inr"],
+                "proposals": [str(path)]}
+
+    return step
+
+
+def dead_stock_step(input_dir: Path, staging_dir: Path | None) -> Step:
+    def step(_results: dict) -> dict:
+        src = _first(input_dir, AUTOMATION_GLOBS["dead-stock"])
+        if src is None:
+            return {"status": SKIP, "reason": f"no file matching {AUTOMATION_GLOBS['dead-stock']}", "files": [], "proposals": []}
+        import bank_od_and_liquidation as bol  # noqa: PLC0415
+        from config_util import load_automation_rules  # noqa: PLC0415
+        from approval_store import stage_pending  # noqa: PLC0415
+        rows = bol.read_csv(src, ["sku_code", "qty_on_hand", "unit_cost_inr", "price_inc_gst", "gst_pct", "fee_pct", "days_since_last_sale"])
+        today = now_ist().date()
+        files = []
+        proposals = bol.dead_stock_bundles(rows, load_automation_rules(), today)
+        for p in proposals:
+            if p["status"] == "PROPOSED":
+                files.append(str(stage_pending(staging_dir or DEFAULT_STAGING_DIR,
+                                               f"dead_stock_bundle_{p['slow_sku']}_{p['bestseller_sku']}_{today:%Y%m%d}.json",
+                                               "dead_stock_bundle_proposal", p)))
+        return {"status": "OK", "file": src.name, "bundles_proposed": len(files), "proposals": files}
+
+    return step
+
+
 def run_full_cycle(steps: list[tuple[str, Step]]) -> dict:
     """Run each step in its own try/except so one module's failure never blocks the others."""
     results: dict[str, dict] = {}
@@ -154,8 +308,18 @@ def run_full_cycle(steps: list[tuple[str, Step]]) -> dict:
     return results
 
 
-def build_full_cycle_steps(input_dir: Path, as_of: str | None, staging_dir: Path | None, notify: bool) -> list[tuple[str, Step]]:
+def build_full_cycle_steps(input_dir: Path, as_of: str | None, staging_dir: Path | None, notify: bool,
+                           dry_run: bool = False) -> list[tuple[str, Step]]:
+    """Dependency order: email intake, then supply (wave, COD firewall), then the AWB stage that uses the
+    firewall, then margin and cash controllers, then the existing ledgers, then the digest."""
     return [
+        ("email-fetch", email_step(dry_run, staging_dir)),
+        ("wave-picker", wave_step(input_dir, staging_dir)),
+        ("cod-firewall", cod_step(input_dir, staging_dir)),
+        ("shiprocket-stage", shiprocket_step(input_dir, staging_dir)),
+        ("ad-margin", ad_step(input_dir, staging_dir)),
+        ("bank-od", bank_step(input_dir, staging_dir)),
+        ("dead-stock", dead_stock_step(input_dir, staging_dir)),
         ("flipkart-orders", job_step("flipkart-orders", input_dir, as_of, staging_dir)),
         ("meesho-orders", job_step("meesho-orders", input_dir, as_of, staging_dir)),
         ("tds-msme", job_step("tds-msme", input_dir, as_of, staging_dir)),
@@ -192,7 +356,7 @@ def run(argv: list[str]) -> int:
 
     if args.mode == "full-cycle":
         as_of = args.as_of or now_ist().date().isoformat()
-        results = run_full_cycle(build_full_cycle_steps(args.input_dir, args.as_of, args.staging_dir, args.notify))
+        results = run_full_cycle(build_full_cycle_steps(args.input_dir, args.as_of, args.staging_dir, args.notify, dry_run=args.dry_run))
         errors = [name for name, module in results.items() if module.get("status") == "ERROR"]
         digest = results.get("ceo-digest", {})
         report = {

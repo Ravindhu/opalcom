@@ -1,0 +1,9 @@
+DGFT e-BRC / BANK FIRC (SAMPLE - FAKE VALUES)
+e-BRC No: EBRC-FAKE-0001
+e-BRC Date: 20/08/2026
+Bank Name: Demo Bank (fake)
+IFSC / AD Code: 0000000
+Shipping Bill No: 4500123456
+Realized Amount (Foreign): 4080.00
+Currency: EUR
+Realization Date: 25/09/2026

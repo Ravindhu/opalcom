@@ -1,0 +1,5 @@
+so_no,channel,payment,order_value_inr,state,dead_weight_g,length_cm,width_cm,height_cm,confirmation_status
+SO-2001,WEBSHOP,PREPAID,2400,KA,600,20,15,8,NONE
+SO-2002,WEBSHOP,COD,899,TN,450,18,12,6,NONE
+SO-2003,WEBSHOP,COD,2600,AS,900,30,20,10,NONE
+SO-9001,AMAZON,PREPAID,1200,TN,300,15,10,5,NONE

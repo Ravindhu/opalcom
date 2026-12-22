@@ -28,6 +28,7 @@ import sys
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from pathlib import Path
 
+from approval_store import safe_name
 from common import DEFAULT_STAGING_DIR, REPO_ROOT, TWO_PLACES, load_env, now_ist, payload_hash
 
 SHIPMENT_DIR = REPO_ROOT / "data" / "imports" / "shipments"
@@ -156,7 +157,7 @@ def lmpc_label(sku: str, product: str, importer: dict, extra: dict) -> dict:
     fields = {
         "importer_name": importer.get("name"),
         "importer_address": importer.get("address"),
-        "month_year_of_import": "TO_CONFIRM_ON_ARRIVAL",
+        "month_year_of_import": extra.get("month_year_of_import") or "TO_CONFIRM_ON_ARRIVAL",
         "net_quantity": extra.get("net_quantity_label") or "TO_CONFIRM",
         "mrp_inr": extra.get("mrp_inr") or "TO_CONFIRM",
         "customer_care": importer.get("customer_care"),
@@ -315,33 +316,221 @@ def run_manifests(paths: list[Path], rules: dict, staging_dir: Path, dry_run: bo
     return {"status": "PENDING", "dry_run": dry_run, "shipments": results}
 
 
+def is_pi_output(path: Path) -> bool:
+    return path.name.startswith("pi_")
+
+
 def discover(path: Path | None) -> list[Path]:
+    """Manifests only. Parsed proforma outputs (pi_<ID>.csv) are not manifests and are skipped."""
     if path is None:
         files = sorted(SHIPMENT_DIR.glob("*.csv")) + sorted(SHIPMENT_DIR.glob("*.json")) if SHIPMENT_DIR.is_dir() else []
-        return files
-    return sorted(path.glob("*.csv")) + sorted(path.glob("*.json")) if path.is_dir() else [path]
+    elif path.is_dir():
+        files = sorted(path.glob("*.csv")) + sorted(path.glob("*.json"))
+    else:
+        return [path]
+    return [f for f in files if not is_pi_output(f)]
+
+
+# ---------- Proforma invoice parsing (--parse-pi) ----------
+
+PI_LINE = re.compile(
+    r"^\s*([A-Za-z0-9._-]+)\s*\|\s*([^|]+?)\s*\|\s*(\d{4,8})\s*\|\s*(\d+)\s*\|\s*(\d+(?:\.\d+)?)\s*\|\s*(\d+(?:\.\d+)?)\s*\|\s*(\d+(?:\.\d+)?)\s*$"
+)
+PI_ID_RE = re.compile(r"(?im)^\s*Proforma Invoice No\s*[:\-]\s*([A-Za-z0-9._/-]+)\s*$")
+PI_CCY_RE = re.compile(r"(?im)^\s*Currency\s*[:\-]\s*(USD|CNY|RMB)\s*$")
+PI_TABLE_LIKE = re.compile(r"\|[^|]*\|[^|]*\|")
+PI_COLUMNS = ["pi_id", "sku_code", "product_name", "hsn_code", "qty", "currency", "unit_fob_foreign",
+              "unit_weight_kg", "unit_cbm", "source"]
+
+
+def validate_pi_row(row: dict) -> list[str]:
+    issues = []
+    sku = row.get("sku_code", "?")
+    try:
+        if int(row["qty"]) <= 0:
+            issues.append(f"{sku}: qty must be above zero")
+    except (KeyError, TypeError, ValueError):
+        issues.append(f"{sku}: qty is not a whole number")
+    for field in ("unit_fob_foreign", "unit_weight_kg"):
+        try:
+            if Decimal(str(row[field])) <= 0:
+                issues.append(f"{sku}: {field} must be above zero")
+        except (KeyError, InvalidOperation, TypeError):
+            issues.append(f"{sku}: {field} is missing or not a number")
+    try:
+        if Decimal(str(row.get("unit_cbm", ""))) < 0:
+            issues.append(f"{sku}: unit_cbm cannot be negative")
+    except InvalidOperation:
+        issues.append(f"{sku}: unit_cbm is not a number")
+    return issues
+
+
+def parse_pi_text(text: str) -> dict:
+    """Deterministic parse. Table rows the rule cannot read are returned as unparsed for the optional AI fallback."""
+    id_m, ccy_m = PI_ID_RE.search(text), PI_CCY_RE.search(text)
+    rows, unparsed, issues = [], [], []
+    for line in text.splitlines():
+        m = PI_LINE.match(line)
+        if m:
+            sku, name, hsn, qty, price, weight, cbm = m.groups()
+            rows.append({"sku_code": sku, "product_name": name.strip(), "hsn_code": hsn, "qty": int(qty),
+                         "unit_fob_foreign": price, "unit_weight_kg": weight, "unit_cbm": cbm, "source": "rule"})
+        elif PI_TABLE_LIKE.search(line) and not line.lstrip().upper().startswith("SKU"):
+            unparsed.append(line.strip())
+    seen = set()
+    for row in rows:
+        if row["sku_code"] in seen:
+            issues.append(f"{row['sku_code']}: duplicate SKU line in the proforma")
+        seen.add(row["sku_code"])
+        issues += validate_pi_row(row)
+    currency = None
+    if ccy_m:
+        currency = "CNY" if ccy_m.group(1).upper() in ("CNY", "RMB") else ccy_m.group(1).upper()
+    return {
+        "pi_id": id_m.group(1) if id_m else None, "currency": currency, "rows": rows,
+        "unparsed_table_lines": unparsed, "issues": issues,
+    }
+
+
+def ai_pi_rows(unparsed: list[str], *, dry_run: bool, allow_ai: bool, today) -> tuple[list[dict], str | None]:
+    """Model fallback for table lines the rule could not read. Gated, logged, and never run in dry-run."""
+    if not unparsed:
+        return [], None
+    if not allow_ai:
+        return [], "table lines were not parsed; pass --ai-fallback to use the model"
+    if dry_run:
+        return [], "AI fallback not run in dry-run"
+    import ai_fallback  # noqa: PLC0415 - imported only when the model is actually needed
+    try:
+        key, pricing = ai_fallback.gate(today)
+    except ai_fallback.AiFallbackError as exc:
+        raise ImportError_(str(exc)) from None
+    prompt = ('Extract product lines from these proforma invoice table rows. Reply with JSON {"lines": [{"sku_code", '
+              '"product_name", "hsn_code", "qty", "unit_fob_foreign", "unit_weight_kg", "unit_cbm"}]}. Use numbers, no units.\n'
+              + "\n".join(unparsed[:200]))
+    try:
+        data = ai_fallback.logged_call(prompt, key, pricing)
+    except ai_fallback.AiFallbackError as exc:
+        raise ImportError_(str(exc)) from None
+    rows = []
+    for item in data.get("lines", []) if isinstance(data, dict) else []:
+        if isinstance(item, dict):
+            rows.append({**{k: str(item.get(k, "")) for k in ("sku_code", "product_name", "hsn_code", "unit_fob_foreign",
+                                                              "unit_weight_kg", "unit_cbm")},
+                         "qty": item.get("qty", ""), "source": "ai"})
+    return rows, None
+
+
+def run_parse_pi(path: Path, *, dry_run: bool, allow_ai: bool, output_dir: Path, today) -> dict:
+    if not path.is_file():
+        raise ImportError_(f"proforma file not found: {path.name}")
+    if path.suffix.lower() not in (".txt", ".pdf"):
+        raise ImportError_("proforma must be a .txt or .pdf file")
+    text = read_pi_text(path)
+    parsed = parse_pi_text(text)
+    ai_rows, ai_note = ai_pi_rows(parsed["unparsed_table_lines"], dry_run=dry_run, allow_ai=allow_ai, today=today)
+    for row in ai_rows:
+        parsed["issues"] += validate_pi_row(row)
+    rows = parsed["rows"] + ai_rows
+    if not parsed["pi_id"]:
+        raise ImportError_("proforma invoice number not found (expected a line 'Proforma Invoice No: ...')")
+    if parsed["currency"] is None:
+        raise ImportError_("currency not found or not USD / CNY; refusing to guess the price currency")
+    if not rows:
+        raise ImportError_("no product lines could be parsed")
+    out_path = output_dir / safe_name(f"pi_{parsed['pi_id']}.csv", "proforma id")
+    output_dir.mkdir(parents=True, exist_ok=True)
+    with out_path.open("w", encoding="utf-8", newline="") as fh:
+        writer = csv.DictWriter(fh, fieldnames=PI_COLUMNS, extrasaction="ignore")
+        writer.writeheader()
+        for row in rows:
+            writer.writerow({**row, "pi_id": parsed["pi_id"], "currency": parsed["currency"]})
+    return {
+        "mode": "parse-pi", "status": "PENDING", "pi_id": parsed["pi_id"], "currency": parsed["currency"],
+        "lines_parsed": len(rows), "lines_from_ai": len(ai_rows), "unparsed_table_lines": len(parsed["unparsed_table_lines"]),
+        "ai_note": ai_note, "issues": parsed["issues"], "written_to": str(out_path), "dry_run": dry_run,
+        "content_hash": payload_hash(rows),
+    }
+
+
+# ---------- LMPC sticker PDFs (--generate-lmpc-pdf) ----------
+
+def read_pi_text(path: Path) -> str:
+    if path.suffix.lower() == ".pdf":
+        try:
+            from pypdf import PdfReader  # noqa: PLC0415
+        except ImportError:
+            raise ImportError_("pypdf is not installed; pass a .txt proforma or install the pinned requirements") from None
+        return "\n".join((page.extract_text() or "") for page in PdfReader(str(path)).pages)
+    return path.read_text(encoding="utf-8")
+
+
+def generate_lmpc(input_path: Path, rules: dict, out_dir: Path, extras: dict) -> dict:
+    if not input_path.is_file():
+        raise ImportError_(f"label input not found: {input_path.name}")
+    with input_path.open(encoding="utf-8", newline="") as fh:
+        reader = csv.DictReader(fh)
+        needed = {"sku_code", "product_name"}
+        if not needed <= set(reader.fieldnames or []):
+            raise ImportError_(f"label input needs columns {sorted(needed)}")
+        products = {}
+        for row in reader:
+            products.setdefault(row["sku_code"].strip(), row["product_name"].strip())
+    rendered, skipped = [], []
+    for sku, product in products.items():
+        label = lmpc_label(sku, product, rules["importer"], extras.get(sku, {}))
+        if label["status"] != "READY":
+            skipped.append({"sku_code": sku, "reason": "INCOMPLETE", "missing_fields": label["missing_fields"]})
+            continue
+        try:
+            import lmpc_pdf  # noqa: PLC0415
+            target = out_dir / safe_name(f"{sku}_lmpc.pdf", "SKU")
+            rendered.append({"sku_code": sku, **lmpc_pdf.render(target, label["label_text"])})
+        except (ValueError, OSError) as exc:
+            skipped.append({"sku_code": sku, "reason": type(exc).__name__, "detail": str(exc)[:160]})
+    return {
+        "mode": "generate-lmpc-pdf", "status": "PENDING", "ca_verified": False,
+        "rendered": rendered, "skipped": skipped,
+        "pdf_count": sum(1 for r in rendered if r.get("pdf_produced")),
+        "note": "Labels are drafts until the importer details and CA review are complete (D9).",
+    }
 
 
 def run(argv: list[str]) -> int:
-    parser = argparse.ArgumentParser(description="China import landed cost, BoE fields and regulatory checklist (PENDING outputs).")
-    parser.add_argument("--input", type=Path, help="Manifest CSV/JSON or folder. Default: data/imports/shipments/.")
+    parser = argparse.ArgumentParser(description="China import landed cost, BoE fields, LMPC stickers and proforma parsing (PENDING outputs).")
+    parser.add_argument("--input", type=Path, help="Manifest CSV/JSON or folder. Default: data/imports/shipments/. With --generate-lmpc-pdf: a CSV with sku_code, product_name.")
     parser.add_argument("--dry-run", action="store_true", help="Dry run (outputs are PENDING either way; nothing is filed or posted).")
     parser.add_argument("--staging-dir", type=Path, default=DEFAULT_STAGING_DIR)
     parser.add_argument("--rules", type=Path, default=RULES_PATH)
     parser.add_argument("--fx-buffer", type=float, default=None,
                         help="Override FX buffer percent, e.g. 0 for the exact ICEGATE BoE rate. Default: rules file (1.5).")
+    parser.add_argument("--parse-pi", type=Path, help="Parse a Chinese proforma invoice (.txt or .pdf) into data/imports/shipments/pi_<ID>.csv.")
+    parser.add_argument("--ai-fallback", action="store_true", help="--parse-pi: use claude-haiku-5-5 for unparsed table lines (live only, governed, logged).")
+    parser.add_argument("--pi-output-dir", type=Path, default=SHIPMENT_DIR)
+    parser.add_argument("--generate-lmpc-pdf", action="store_true", help="Render 100 mm x 50 mm LMPC stickers for READY SKUs.")
+    parser.add_argument("--label-extras", type=Path, help="JSON: {SKU: {net_quantity_label, mrp_inr, month_year_of_import}}.")
+    parser.add_argument("--lmpc-dir", type=Path, default=DEFAULT_STAGING_DIR / "lmpc_labels")
     args = parser.parse_args(argv)
     load_env(REPO_ROOT / ".env")
     try:
         rules, warnings = load_rules(args.rules)
-        if args.fx_buffer is not None:
-            if not 0 <= args.fx_buffer <= 10:
-                raise ImportError_("--fx-buffer must be between 0 and 10 percent")
-            rules = {**rules, "default_fx_buffer_pct": args.fx_buffer}
-        paths = discover(args.input)
-        if not paths:
-            raise ImportError_("no manifest files found")
-        result = run_manifests(paths, rules, args.staging_dir, args.dry_run)
+        if args.parse_pi:
+            result = run_parse_pi(args.parse_pi, dry_run=args.dry_run, allow_ai=args.ai_fallback,
+                                  output_dir=args.pi_output_dir, today=now_ist().date())
+        elif args.generate_lmpc_pdf:
+            if args.input is None:
+                raise ImportError_("--generate-lmpc-pdf needs --input (CSV with sku_code, product_name)")
+            extras = json.loads(args.label_extras.read_text(encoding="utf-8")) if args.label_extras else {}
+            result = generate_lmpc(args.input, rules, args.lmpc_dir, extras)
+        else:
+            if args.fx_buffer is not None:
+                if not 0 <= args.fx_buffer <= 10:
+                    raise ImportError_("--fx-buffer must be between 0 and 10 percent")
+                rules = {**rules, "default_fx_buffer_pct": args.fx_buffer}
+            paths = discover(args.input)
+            if not paths:
+                raise ImportError_("no manifest files found")
+            result = run_manifests(paths, rules, args.staging_dir, args.dry_run)
         result["warnings"] = warnings
     except (ImportError_, OSError, KeyError, ValueError) as exc:
         print(json.dumps({"status": "REFUSED", "reason": str(exc)}, indent=2))

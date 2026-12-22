@@ -313,6 +313,80 @@ def check_export_documents() -> None:
                "" if ok else f"exit {code}; {err.strip()[:200]}")
 
 
+def check_automation_suite() -> None:
+    """Autonomous suite: each new script's dry-run writes PENDING output or refuses, into temp folders only."""
+    import tempfile
+    import os as _os
+    from unittest import mock as _mock
+
+    with tempfile.TemporaryDirectory(prefix="opalcom-auto-") as tmp:
+        base = Path(tmp)
+        staging = base / "staging"
+
+        def check(label: str, args: list[str], want_key: str, want_value) -> dict | None:
+            code, out, err = run_cmd([str(SCRIPTS / args[0]), *args[1:]])
+            data = parse_json(out) or {}
+            ok = code == 0 and data.get(want_key) == want_value
+            record("PASS" if ok else "FAIL", label, "" if ok else f"exit {code}; {(err or out).strip()[:200]}")
+            return data if ok else None
+
+        check("fetch_email_reports --dry-run routes the fake mailbox (PENDING, no IMAP)",
+              ["fetch_email_reports.py", "--dry-run", "--ledger", str(base / "ledger.json"),
+               "--staging-dir", str(staging)], "dry_run", True)
+
+        check("china_import_calculator --parse-pi --dry-run writes pi_<ID>.csv (PENDING)",
+              ["china_import_calculator.py", "--parse-pi", str(FIXTURES / "email_attachments" / "pi_sample_factory.txt"),
+               "--dry-run", "--pi-output-dir", str(base / "pi")], "status", "PENDING")
+
+        check("china_import_calculator --generate-lmpc-pdf renders no PDF while importer details are placeholders",
+              ["china_import_calculator.py", "--generate-lmpc-pdf", "--input", str(base / "pi" / "pi_PI-2026-0007.csv"),
+               "--dry-run", "--lmpc-dir", str(base / "lmpc")], "pdf_count", 0)
+
+        check("wave_picker --dry-run builds PENDING picklists and material issues",
+              ["wave_picker.py", "--dry-run", "--staging-dir", str(staging), "--stamp", "20260821"], "status", "PENDING")
+
+        check("cod_firewall decide --dry-run stages PENDING decisions",
+              ["cod_firewall.py", "--mode", "decide", "--dry-run", "--staging-dir", str(staging), "--stamp", "20260822"],
+              "status", "PENDING")
+
+        check("sync_shiprocket stage --dry-run stages mock AWB proposals (no booking)",
+              ["sync_shiprocket.py", "--mode", "stage", "--dry-run", "--staging-dir", str(staging),
+               "--stamp", "20260822", "--bookings", str(base / "bookings.json")], "status", "PENDING")
+
+        media = base / "unbox.jpg"
+        media.write_bytes(b"verifier fake capture")
+        check("return_station --dry-run uploads nothing and stages PENDING records",
+              ["return_station.py", "--awb", "RTN0001234", "--media", str(media), "--channel", "amazon",
+               "--dry-run", "--staging-dir", str(staging)], "dry_run", True)
+
+        code, out, err = run_cmd([str(SCRIPTS / "telegram_approver.py"), "--dry-run",
+                                  "--staging-dir", str(staging), "--state", str(base / "tg.json")])
+        with _mock.patch.dict(_os.environ, {"TELEGRAM_ALLOWED_USER_IDS": "", "TELEGRAM_CHAT_ID": "111111"}):
+            code, out, err = run_cmd([str(SCRIPTS / "telegram_approver.py"), "--staging-dir", str(staging),
+                                      "--state", str(base / "tg2.json")])
+        ok = code == 3 and (parse_json(out) or {}).get("status") == "REFUSED"
+        record("PASS" if ok else "FAIL", "telegram_approver refuses everyone when the allowlist is empty (fail closed)",
+               "" if ok else f"exit {code}")
+
+        check("ad_margin_controller --dry-run proposes PENDING actions only",
+              ["ad_margin_controller.py", "--dry-run", "--staging-dir", str(staging), "--stamp", "20260822"],
+              "status", "PENDING")
+
+        check("bank_od_and_liquidation bank-od --dry-run: drawing power is CALCULATED ONLY",
+              ["bank_od_and_liquidation.py", "--mode", "bank-od", "--dry-run", "--as-of", "2026-08-31",
+               "--staging-dir", str(staging)], "status", "PENDING")
+
+        check("bank_od_and_liquidation dead-stock --dry-run stages bundles (not published)",
+              ["bank_od_and_liquidation.py", "--mode", "dead-stock", "--dry-run", "--as-of", "2026-08-31",
+               "--staging-dir", str(staging)], "status", "PENDING")
+
+        code, out, err = run_cmd([str(SCRIPTS / "sync_shiprocket.py"), "--mode", "book", "--live",
+                                  "--staging-dir", str(staging)])
+        ok = code == 3 and (parse_json(out) or {}).get("status") == "REFUSED"
+        record("PASS" if ok else "FAIL", "sync_shiprocket book refuses without OPALCOM_LIVE_ENABLED (live gate)",
+               "" if ok else f"exit {code}")
+
+
 def check_inspect_fixtures() -> None:
     """The header inspector must report MATCHES for the fixtures under the repo's own schema."""
     code, out, err = run_cmd([str(SCRIPTS / "inspect_channel_headers.py"), "--samples-dir", str(FIXTURES)])
@@ -624,6 +698,7 @@ def main(argv: list[str] | None = None) -> int:
     check_china_import()
     check_export_calculator()
     check_export_documents()
+    check_automation_suite()
     check_inspect_fixtures()
     pending = check_dry_runs()
     pending += check_full_cycle()

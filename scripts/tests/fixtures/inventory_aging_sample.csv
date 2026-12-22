@@ -1,0 +1,6 @@
+sku_code,qty_on_hand,unit_cost_inr,price_inc_gst,gst_pct,fee_pct,days_since_last_sale
+KT-02,40,400.00,899.00,18,20,12
+EB-01,25,520.00,1299.00,18,20,20
+OLD-07,30,300.00,699.00,18,20,95
+OLD-08,20,260.00,599.00,18,20,140
+LB-04,50,300.00,1100.00,18,20,8

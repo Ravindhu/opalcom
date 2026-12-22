@@ -1,0 +1,7 @@
+[
+  {"update_id": 9001, "message": {"message_id": 1, "chat": {"id": 111111}, "from": {"id": 222222}, "text": "/pending"}},
+  {"update_id": 9002, "message": {"message_id": 2, "chat": {"id": 111111}, "from": {"id": 222222}, "text": "/approve awb_booking_20260822_SO-2001"}},
+  {"update_id": 9003, "callback_query": {"id": "cb-1", "from": {"id": 222222}, "data": "reject:awb_booking_20260822_SO-2002", "message": {"chat": {"id": 111111}}}},
+  {"update_id": 9004, "message": {"message_id": 3, "chat": {"id": 999999}, "from": {"id": 333333}, "text": "/approve awb_booking_20260822_SO-2001"}},
+  {"update_id": 9002, "message": {"message_id": 2, "chat": {"id": 111111}, "from": {"id": 222222}, "text": "/approve awb_booking_20260822_SO-2001"}}
+]

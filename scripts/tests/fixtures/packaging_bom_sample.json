@@ -1,0 +1,8 @@
+{
+  "_notes": "Fake packaging BOM and packaging stock for dry-runs. Item codes and quantities are invented. stock is the on-hand packaging count used to test insufficient-stock handling.",
+  "bom": {
+    "KT-02": [{"item": "BOX-S", "qty_per_unit": "1"}, {"item": "TAPE-1", "qty_per_unit": "0.05"}],
+    "EB-01": [{"item": "POUCH-M", "qty_per_unit": "1"}]
+  },
+  "stock": {"BOX-S": "8", "TAPE-1": "10", "POUCH-M": "100"}
+}

@@ -1,0 +1,11 @@
+ICEGATE SHIPPING BILL (SAMPLE - FAKE VALUES)
+Shipping Bill No: 4500123456
+Shipping Bill Date: 14/08/2026
+Port Code: INMAA1
+LEO Date: 15/08/2026
+Invoice No: EXP-B2B-01
+Currency: EUR
+FOB Value (Foreign): 4080.00
+FOB Value (INR): 375360.00
+RoDTEP Amount (INR): 0.00
+DBK Amount (INR): 0.00

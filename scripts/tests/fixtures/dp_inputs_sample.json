@@ -1,0 +1,19 @@
+{
+  "_notes": "Fake drawing-power inputs for a dry-run. Values are invented. Real inputs come from the stock and receivables reports, and the CA confirms eligibility.",
+  "as_of": "2026-08-31",
+  "stock_items": [
+    {"sku_code": "KT-02", "value_inr": "250000.00", "paid": true, "eligible": true},
+    {"sku_code": "EB-01", "value_inr": "180000.00", "paid": true, "eligible": true},
+    {"sku_code": "OLD-07", "value_inr": "40000.00", "paid": true, "eligible": false, "exclusion_reason": "damaged stock"},
+    {"sku_code": "NOT-PAID", "value_inr": "60000.00", "paid": false, "eligible": true, "exclusion_reason": "supplier not paid"}
+  ],
+  "receivables": [
+    {"invoice_no": "R-001", "amount_inr": "120000.00", "age_days": 30},
+    {"invoice_no": "R-002", "amount_inr": "90000.00", "age_days": 75},
+    {"invoice_no": "R-003", "amount_inr": "60000.00", "age_days": 120}
+  ],
+  "unpaid_creditors": [
+    {"creditor": "Packaging vendor (fake)", "amount_inr": "45000.00"},
+    {"creditor": "Logistics vendor (fake)", "amount_inr": "15000.00"}
+  ]
+}
