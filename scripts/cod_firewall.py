@@ -20,6 +20,7 @@ from __future__ import annotations
 import argparse
 import csv
 import json
+import logging
 import os
 import sys
 import urllib.request
@@ -29,11 +30,12 @@ from pathlib import Path
 
 from approval_store import ApprovalError, load_record, require_live, stage_pending, APPROVED
 from common import DEFAULT_STAGING_DIR, REPO_ROOT, load_env, now_ist
-from courier_rate_analyzer import RATE_CARD, load_card, zone_for_state
+from courier_rate_analyzer import RATE_CARD, load_card, resolve_zone
 from send_digest import is_placeholder
 from config_util import load_automation_rules
 
 FIXTURE = REPO_ROOT / "scripts" / "tests" / "fixtures" / "cod_orders_sample.csv"
+LOG = logging.getLogger(__name__)
 CONFIRMATION_STATES = {"NONE", "CONFIRMED", "DECLINED", "PENDING"}
 DECISIONS = ("CLEAR_FOR_AWB", "HOLD_FOR_WHATSAPP_CONFIRM", "OFFER_UPI_PREPAID_DISCOUNT")
 WHATSAPP_URL = "https://graph.facebook.com/v19.0/{phone_id}/messages"
@@ -67,10 +69,12 @@ def decide(order: dict, card: dict, rules: dict) -> dict:
         value = Decimal(str(order.get("order_value_inr", "")).strip())
     except InvalidOperation:
         return _out(so, "HOLD_FOR_WHATSAPP_CONFIRM", ["order value missing or not a number"], None, None, confirm, payment)
-    state = (order.get("state") or "").strip().upper()
-    if state not in _known_states(card):
-        return _out(so, "HOLD_FOR_WHATSAPP_CONFIRM", ["delivery state unknown or not in the rate card"], None, value, confirm, payment)
-    zone = zone_for_state(state, card)
+    state_raw = order.get("state") or ""
+    zone, known = resolve_zone(state_raw, card)
+    extra = []
+    if not known:
+        LOG.warning("COD firewall: state %r not in rate card; scored at default zone %s", state_raw, zone)
+        extra = [f"delivery state not in rate card; scored at default zone {zone}"]
     rto = zone_rto_pct(card, zone)
     if rto is None:
         return _out(so, "HOLD_FOR_WHATSAPP_CONFIRM", [f"no RTO data for zone {zone}"], zone, value, confirm, payment)
@@ -78,16 +82,13 @@ def decide(order: dict, card: dict, rules: dict) -> dict:
     rto_limit = Decimal(rules["cod"]["zone_rto_threshold_pct"])
     high_risk = value > value_limit and rto > rto_limit
     if not high_risk:
-        return _out(so, "CLEAR_FOR_AWB", ["COD low risk: value or zone RTO within limits"], zone, value, confirm, payment, rto)
+        return _out(so, "CLEAR_FOR_AWB", extra + ["COD low risk: value or zone RTO within limits"], zone, value, confirm, payment, rto)
     if confirm == "CONFIRMED":
-        return _out(so, "CLEAR_FOR_AWB", ["COD high risk, customer confirmed"], zone, value, confirm, payment, rto)
+        return _out(so, "CLEAR_FOR_AWB", extra + ["COD high risk, customer confirmed"], zone, value, confirm, payment, rto)
     if confirm == "DECLINED":
-        return _out(so, "OFFER_UPI_PREPAID_DISCOUNT", ["COD high risk, customer declined COD"], zone, value, confirm, payment, rto)
-    return _out(so, "HOLD_FOR_WHATSAPP_CONFIRM", ["COD high risk, awaiting customer confirmation"], zone, value, confirm, payment, rto)
+        return _out(so, "OFFER_UPI_PREPAID_DISCOUNT", extra + ["COD high risk, customer declined COD"], zone, value, confirm, payment, rto)
+    return _out(so, "HOLD_FOR_WHATSAPP_CONFIRM", extra + ["COD high risk, awaiting customer confirmation"], zone, value, confirm, payment, rto)
 
-
-def _known_states(card: dict) -> set[str]:
-    return {s for states in card["state_zone_map"].values() for s in states}
 
 
 def _out(so, decision, reasons, zone, value, confirm, payment, rto=None) -> dict:

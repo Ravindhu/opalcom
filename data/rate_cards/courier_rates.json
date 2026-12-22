@@ -15,7 +15,8 @@
       "KA",
       "KL",
       "AP",
-      "TG"
+      "TG",
+      "PY"
     ],
     "ne_jk": [
       "AS",
@@ -28,6 +29,29 @@
       "TR",
       "JK",
       "LA"
+    ],
+    "rest_of_india": [
+      "AN",
+      "BR",
+      "CH",
+      "CG",
+      "DN",
+      "DD",
+      "DL",
+      "GA",
+      "GJ",
+      "HR",
+      "HP",
+      "JH",
+      "LD",
+      "MP",
+      "MH",
+      "OD",
+      "PB",
+      "RJ",
+      "UP",
+      "UK",
+      "WB"
     ]
   },
   "policy": {
@@ -226,5 +250,48 @@
         }
       }
     }
+  },
+  "state_aliases": {
+    "ANDAMAN AND NICOBAR ISLANDS": "AN",
+    "ANDHRA PRADESH": "AP",
+    "ARUNACHAL PRADESH": "AR",
+    "ASSAM": "AS",
+    "BIHAR": "BR",
+    "CHANDIGARH": "CH",
+    "CHHATTISGARH": "CG",
+    "DADRA AND NAGAR HAVELI": "DN",
+    "DADRA AND NAGAR HAVELI AND DAMAN AND DIU": "DN",
+    "DAMAN AND DIU": "DD",
+    "DELHI": "DL",
+    "NCT OF DELHI": "DL",
+    "GOA": "GA",
+    "GUJARAT": "GJ",
+    "HARYANA": "HR",
+    "HIMACHAL PRADESH": "HP",
+    "JAMMU AND KASHMIR": "JK",
+    "JHARKHAND": "JH",
+    "KARNATAKA": "KA",
+    "KERALA": "KL",
+    "LADAKH": "LA",
+    "LAKSHADWEEP": "LD",
+    "MADHYA PRADESH": "MP",
+    "MAHARASHTRA": "MH",
+    "MANIPUR": "MN",
+    "MEGHALAYA": "ML",
+    "MIZORAM": "MZ",
+    "NAGALAND": "NL",
+    "ODISHA": "OD",
+    "ORISSA": "OD",
+    "PUDUCHERRY": "PY",
+    "PONDICHERRY": "PY",
+    "PUNJAB": "PB",
+    "RAJASTHAN": "RJ",
+    "SIKKIM": "SK",
+    "TAMIL NADU": "TN",
+    "TELANGANA": "TG",
+    "TRIPURA": "TR",
+    "UTTAR PRADESH": "UP",
+    "UTTARAKHAND": "UK",
+    "WEST BENGAL": "WB"
   }
 }

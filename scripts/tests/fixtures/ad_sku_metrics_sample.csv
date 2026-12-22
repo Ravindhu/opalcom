@@ -1,5 +1,5 @@
-sku_code,channel_type,stock_cover_days,ad_spend_inr,total_sales_inr,price_inc_gst,unit_variable_cost_inr,fee_pct,gst_pct,competitor_buybox_price,campaign_deal_lock,current_bid_inr,ad_budget_inr
-KT-02,MARKETPLACE,5,8000,50000,899.00,400.00,20,18,879.00,0,12.00,6000
-EB-01,MARKETPLACE,30,5000,40000,1299.00,520.00,20,18,1240.00,0,9.00,4000
-TL-03,STOREFRONT,12,3000,60000,1499.00,600.00,0,18,1399.00,1,8.00,5000
-LB-04,MARKETPLACE,25,2000,50000,1100.00,300.00,20,18,1200.00,0,10.00,3000
+sku_code,channel_type,stock_cover_days,ad_spend_inr,total_sales_inr,price_inc_gst,unit_variable_cost_inr,fee_pct,gst_pct,competitor_buybox_price,campaign_deal_lock,current_bid_inr,ad_budget_inr,mrp_inr
+KT-02,MARKETPLACE,5,8000,50000,899.00,400.00,20,18,879.00,0,12.00,6000,999.00
+EB-01,MARKETPLACE,30,5000,40000,1299.00,520.00,20,18,1240.00,0,9.00,4000,1499.00
+TL-03,STOREFRONT,12,3000,60000,1499.00,600.00,0,18,1399.00,1,8.00,5000,1699.00
+LB-04,MARKETPLACE,25,2000,50000,1100.00,300.00,20,18,1200.00,0,10.00,3000,1299.00

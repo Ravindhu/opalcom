@@ -49,7 +49,14 @@ def gate(today: date, *, usage_path: Path = DEFAULT_USAGE_LOG, config_path: Path
     return key, pricing
 
 
+# Haiku 5.5 prompts above 100K tokens are billed at a higher tier; the flat rate here covers the
+# standard tier only. Chars/3 over-estimates tokens for typical text, so this check fails safe.
+MAX_PROMPT_CHARS = 270_000
+
+
 def call_json(prompt: str, api_key: str) -> tuple[dict, int, int]:
+    if len(prompt) > MAX_PROMPT_CHARS:
+        raise AiFallbackError("prompt too large for the standard-price tier; live AI call refused")
     body = json.dumps({"model": HAIKU, "max_tokens": 600, "messages": [{"role": "user", "content": prompt}]}).encode("utf-8")
     request = urllib.request.Request(API_URL, data=body, method="POST", headers={
         "x-api-key": api_key, "anthropic-version": "2023-06-01", "content-type": "application/json",

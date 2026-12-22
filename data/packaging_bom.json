@@ -1,0 +1,6 @@
+{
+  "_note": "STARTER TEMPLATE. Enter real packaging BOM and stock counts, then set verified to true. With no entries every order blocks as BLOCKED_MISSING_BOM by design.",
+  "verified": false,
+  "bom": {},
+  "stock": {}
+}

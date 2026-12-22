@@ -35,7 +35,7 @@ from margin_rules import MarginError, dec, floor_price_inc_gst, net_margin_pct
 FIXTURE = REPO_ROOT / "scripts" / "tests" / "fixtures" / "ad_sku_metrics_sample.csv"
 COLUMNS = ["sku_code", "channel_type", "stock_cover_days", "ad_spend_inr", "total_sales_inr", "price_inc_gst",
            "unit_variable_cost_inr", "fee_pct", "gst_pct", "competitor_buybox_price", "campaign_deal_lock",
-           "current_bid_inr", "ad_budget_inr"]
+           "current_bid_inr", "ad_budget_inr", "mrp_inr"]
 EXIT_REFUSED = 3
 HUNDRED = Decimal(100)
 
@@ -111,14 +111,17 @@ def evaluate_buybox(row: dict, rules: dict, floor_pct: Decimal) -> dict | None:
     gst = dec(row["gst_pct"], "gst_pct")
     competitor = dec(row["competitor_buybox_price"], "competitor_buybox_price")
     floor_price = floor_price_inc_gst(cost, gst, fee, floor_pct)
+    mrp = dec(row["mrp_inr"], "mrp_inr")
     target = (competitor - dec(rules["buybox"]["nudge_inr"], "nudge")).quantize(TWO_PLACES)
-    if target <= floor_price:
+    capped = min(target, mrp)  # upward nudges never exceed MRP
+    if capped <= floor_price:
         return {"action": "NO_ACTION", "current": money(price), "proposed": None,
-                "reason": f"competitor {competitor} leaves no room above the floor price {floor_price}"}
-    if target == price:
+                "reason": f"competitor {competitor} leaves no room above the floor price {floor_price} (MRP {mrp})"}
+    if capped == price:
         return None
-    return {"action": "BUYBOX_NUDGE", "current": money(price), "proposed": money(target),
-            "reason": f"match competitor less nudge; floor price {floor_price} is respected"}
+    note = f"; capped at MRP {mrp}" if capped < target else ""
+    return {"action": "BUYBOX_NUDGE", "current": money(price), "proposed": money(capped),
+            "reason": f"match competitor less nudge{note}; floor price {floor_price} is respected"}
 
 
 def run_controller(rows: list[dict], rules: dict, staging_dir: Path, stamp: str, dry_run: bool) -> dict:

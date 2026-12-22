@@ -20,6 +20,7 @@ from __future__ import annotations
 import argparse
 import csv
 import json
+import logging
 import math
 import sys
 from decimal import ROUND_CEILING, ROUND_HALF_UP, Decimal, InvalidOperation
@@ -83,12 +84,29 @@ def slab_price(zone_rates: dict, kg: Decimal) -> Decimal:
     return s10 + add * extra_steps
 
 
-def zone_for_state(state: str, card: dict) -> str:
-    code = state.strip().upper()
+LOG = logging.getLogger(__name__)
+
+
+def normalize_state(state: str, card: dict) -> str:
+    """Return the two-letter state code. Full names are mapped through state_aliases."""
+    text = " ".join((state or "").split()).upper()
+    return card.get("state_aliases", {}).get(text, text)
+
+
+def resolve_zone(state: str, card: dict) -> tuple[str, bool]:
+    """Return (zone, known). Unknown states fall back to default_zone and report known=False."""
+    code = normalize_state(state, card)
     for zone, states in card["state_zone_map"].items():
         if code in states:
-            return zone
-    return card["default_zone"]
+            return zone, True
+    return card["default_zone"], False
+
+
+def zone_for_state(state: str, card: dict) -> str:
+    zone, known = resolve_zone(state, card)
+    if not known:
+        LOG.warning("delivery state %r is not in the rate card; using default zone %s", state, zone)
+    return zone
 
 
 def rank_couriers(card: dict, *, zone: str, kg: Decimal, payment: str, order_value: Decimal) -> list[dict]:

@@ -1,14 +1,14 @@
 {
-  "_notes": "Model prices for cost logging. Leave a value null until the owner confirms it from the Anthropic price page. optimize_listing.py refuses LIVE model calls while any value is null (fail closed). Dry runs make no model calls and do not need prices. Haiku entry added with null prices: live Haiku fallbacks refuse until the owner confirms prices from the Anthropic price page.",
-  "usd_inr": null,
+  "_notes": "Model prices for cost logging. Haiku 5.5 values are the standard tier (prompts up to 100,000 tokens) from platform.claude.com pricing, checked 2026-12-22. Prompts above 100K tokens are refused by ai_fallback. usd_inr is an owner-supplied fixed rate. Sonnet stays null until confirmed.",
+  "usd_inr": "86.0",
   "models": {
     "claude-sonnet-5-5": {
       "input_usd_per_mtok": null,
       "output_usd_per_mtok": null
     },
     "claude-haiku-5-5": {
-      "input_usd_per_mtok": null,
-      "output_usd_per_mtok": null
+      "input_usd_per_mtok": "0.10",
+      "output_usd_per_mtok": "0.50"
     }
   }
 }
