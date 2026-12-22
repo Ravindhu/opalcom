@@ -1,0 +1,12 @@
+# Runs the approved-record executor every 15 minutes. Installed DISABLED by install.sh.
+[Unit]
+Description=Opalcom approved-record executor every 15 minutes (disabled by default)
+
+[Timer]
+OnBootSec=5min
+OnUnitActiveSec=15min
+Persistent=false
+Unit=opalcom-executor.service
+
+[Install]
+WantedBy=timers.target

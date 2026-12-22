@@ -11,7 +11,8 @@
 #   OPALCOM_SERVICE_USER   dedicated least-privilege account for the timer (default: opalcom)
 #
 # No live write to any marketplace, ERP, bank or price list is made (CLAUDE.md §2A).
-# The timer runs the dry-run full cycle and sends only the CEO Digest message.
+# The daily timer runs the dry-run full cycle and sends only the CEO Digest message.
+# The executor timer (opalcom-executor) is installed DISABLED and is never enabled by this script.
 set -euo pipefail
 
 REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -141,6 +142,24 @@ EOF
 
 run systemctl daemon-reload
 run systemctl enable --now "$UNIT_NAME.timer"
+
+# Executor timer: installed DISABLED. It is never enabled here. Enable it by hand only after
+# supervised live staging tests pass (see README, "Executor timer").
+EXEC_SERVICE_SRC="$REPO_DIR/deploy/opalcom-executor.service"
+EXEC_TIMER_SRC="$REPO_DIR/deploy/opalcom-executor.timer"
+EXEC_SERVICE_FILE="/etc/systemd/system/opalcom-executor.service"
+EXEC_TIMER_FILE="/etc/systemd/system/opalcom-executor.timer"
+
+# render_unit SRC: print SRC with the @REPO_DIR@, @VENV_PY@ and @SERVICE_USER@ placeholders filled in.
+render_unit() {
+  sed -e "s|@REPO_DIR@|$REPO_DIR|g" -e "s|@VENV_PY@|$VENV_PY|g" -e "s|@SERVICE_USER@|$SERVICE_USER|g" "$1"
+}
+
+render_unit "$EXEC_SERVICE_SRC" | write_unit "$EXEC_SERVICE_FILE"
+render_unit "$EXEC_TIMER_SRC" | write_unit "$EXEC_TIMER_FILE"
+run systemctl daemon-reload
+run systemctl disable --now opalcom-executor.timer
+echo "opalcom-executor.timer installed DISABLED. Not started. Enable only after supervised staging tests."
 
 log "8. Verify the install (dry-run self-tests, run as the service user)"
 run runuser -u "$SERVICE_USER" -- "$VENV_PY" "$REPO_DIR/scripts/verify_vps_dryrun.py" --require-env

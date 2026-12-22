@@ -32,6 +32,7 @@ from approval_store import safe_name
 from common import DEFAULT_STAGING_DIR, REPO_ROOT, TWO_PLACES, load_env, now_ist, payload_hash
 
 SHIPMENT_DIR = REPO_ROOT / "data" / "imports" / "shipments"
+from config_util import load_company_profile, overlay_import_rules  # noqa: E402
 RULES_PATH = REPO_ROOT / "scripts" / "config" / "import_customs_rules.json"
 MANIFEST_COLUMNS = [
     "shipment_id", "supplier_name", "incoterm", "currency", "fx_rate_inr", "freight_total_foreign",
@@ -65,7 +66,7 @@ def dec(value, field: str) -> Decimal:
 
 
 def load_rules(path: Path) -> tuple[dict, list[str]]:
-    rules = json.loads(path.read_text(encoding="utf-8"))
+    rules = overlay_import_rules(json.loads(path.read_text(encoding="utf-8")), load_company_profile())
     warnings = []
     if rules.get("ca_verified") is not True:
         warnings.append("import rules are CA-UNVERIFIED (ca_verified: false): duty, SWS, IGST ITC and landing-charge treatment need CA and CHA sign-off (D9)")

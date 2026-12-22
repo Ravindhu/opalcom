@@ -313,6 +313,23 @@ def check_export_documents() -> None:
                "" if ok else f"exit {code}; {err.strip()[:200]}")
 
 
+def check_deploy_executor_units() -> None:
+    """Executor unit files exist, run --live, use a 15-minute interval, and install.sh ships them disabled."""
+    svc = REPO_ROOT / "deploy" / "opalcom-executor.service"
+    tmr = REPO_ROOT / "deploy" / "opalcom-executor.timer"
+    install = (REPO_ROOT / "install.sh").read_text(encoding="utf-8")
+    svc_text = svc.read_text(encoding="utf-8") if svc.exists() else ""
+    tmr_text = tmr.read_text(encoding="utf-8") if tmr.exists() else ""
+    record("PASS" if svc.exists() and tmr.exists() else "FAIL", "deploy executor service and timer files exist")
+    record("PASS" if "execute_approved.py --live" in svc_text else "FAIL",
+           "executor service runs execute_approved.py --live")
+    record("PASS" if "OnUnitActiveSec=15min" in tmr_text else "FAIL", "executor timer runs every 15 minutes")
+    record("PASS" if "systemctl disable --now opalcom-executor.timer" in install
+           and "systemctl enable --now opalcom-executor" not in install
+           and "systemctl enable opalcom-executor" not in install else "FAIL",
+           "install.sh installs the executor timer disabled and never enables it")
+
+
 def check_bootstrap_and_executor() -> None:
     """config_bootstrap and execute_approved: dry-run and refusal paths only, nothing written to live config or ERP."""
     import hashlib
@@ -745,6 +762,7 @@ def main(argv: list[str] | None = None) -> int:
     check_export_documents()
     check_automation_suite()
     check_bootstrap_and_executor()
+    check_deploy_executor_units()
     check_inspect_fixtures()
     pending = check_dry_runs()
     pending += check_full_cycle()

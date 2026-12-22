@@ -1,0 +1,21 @@
+# Opalcom approved-record executor. Installed by install.sh with the placeholders filled in.
+# Installed DISABLED. Enable only after supervised live staging tests (see README).
+# Live writes also need OPALCOM_LIVE_ENABLED=1 in .env (the second gate).
+[Unit]
+Description=Opalcom executor for APPROVED staging records (live, gated)
+After=network-online.target docker.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=@SERVICE_USER@
+Group=@SERVICE_USER@
+WorkingDirectory=@REPO_DIR@
+EnvironmentFile=-@REPO_DIR@/.env
+Environment=PYTHONDONTWRITEBYTECODE=1
+ExecStart=@VENV_PY@ @REPO_DIR@/scripts/execute_approved.py --live
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths=@REPO_DIR@/data

@@ -31,7 +31,7 @@ def make_paths(tmp: Path) -> cb.Paths:
         shutil.copy(REPO_ROOT / "data" / "rate_cards" / name, rc / name)
     (tmp / "bom.json").write_text(json.dumps({"verified": False, "bom": {}, "stock": {}}), encoding="utf-8")
     return cb.Paths(bom=tmp / "bom.json", import_rules=cfg / "import.json", export_rules=cfg / "export.json",
-                    rate_cards=rc, automation_rules=cfg / "auto.json")
+                    rate_cards=rc, automation_rules=cfg / "auto.json", profile=tmp / "company_profile.json")
 
 
 def copy_fixture(tmp: Path) -> Path:
@@ -109,22 +109,21 @@ class BootstrapRunTests(unittest.TestCase):
             with self.assertRaisesRegex(cb.ConfigError, "fixture folder"):
                 cb.bootstrap(FIX, apply=True, paths=make_paths(Path(t)))
 
-    def test_apply_writes_valid_sections_and_keeps_other_keys(self):
+    def test_apply_writes_profile_and_bom_and_never_touches_tracked_config(self):
         with tempfile.TemporaryDirectory() as t:
             tmp = Path(t)
             paths = make_paths(tmp)
             folder = copy_fixture(tmp)
+            before = sha(paths.import_rules), sha(paths.export_rules)
             result = cb.bootstrap(folder, apply=True, paths=paths)
             bom = json.loads(paths.bom.read_text(encoding="utf-8"))
             self.assertTrue(bom["verified"])
             self.assertEqual(bom["bom"]["EB-01"][1], {"item": "BUBBLE-WRAP-S", "qty_per_unit": "1"})
-            imp = json.loads(paths.import_rules.read_text(encoding="utf-8"))
-            self.assertEqual(imp["importer"]["gstin"], "27AAAAA0000A1Z5")
-            self.assertFalse(imp["ca_verified"])  # bootstrap never grants CA sign-off
-            exp = json.loads(paths.export_rules.read_text(encoding="utf-8"))
-            self.assertEqual(exp["lut"]["lut_arn"], "AD3303260FAKE01")
-            self.assertEqual(exp["lut"]["lut_financial_year"], "2026-27")  # untouched key kept
-            self.assertEqual(len(result["written"]), 3)
+            profile = json.loads(paths.profile.read_text(encoding="utf-8"))
+            self.assertEqual(profile["gstin"], "27AAAAA0000A1Z5")
+            self.assertEqual(profile["lut_arn"], "AD3303260FAKE01")
+            self.assertEqual((sha(paths.import_rules), sha(paths.export_rules)), before)
+            self.assertEqual(len(result["written"]), 2)
 
     def test_invalid_profile_does_not_touch_config_but_bom_still_writes(self):
         with tempfile.TemporaryDirectory() as t:
@@ -133,9 +132,8 @@ class BootstrapRunTests(unittest.TestCase):
             folder = copy_fixture(tmp)
             text = (folder / "company_profile.csv").read_text(encoding="utf-8").replace("27AAAAA0000A1Z5", "27BAD")
             (folder / "company_profile.csv").write_text(text, encoding="utf-8")
-            before = sha(paths.import_rules), sha(paths.export_rules)
             result = cb.bootstrap(folder, apply=True, paths=paths)
-            self.assertEqual((sha(paths.import_rules), sha(paths.export_rules)), before)
+            self.assertFalse(paths.profile.exists())
             self.assertTrue(json.loads(paths.bom.read_text(encoding="utf-8"))["verified"])
             self.assertTrue(result["errors"]["profile"])
 
@@ -157,6 +155,7 @@ class BootstrapRunTests(unittest.TestCase):
             statuses = {row["item"]: row["status"] for row in result["scorecard"]}
             self.assertEqual(statuses["packaging BOM (data/packaging_bom.json)"], "VERIFIED")
             self.assertEqual(statuses["import profile (import_customs_rules.json)"], "AWAITING_CA_SIGNOFF")
+            self.assertTrue(paths.profile.exists())
             self.assertEqual(statuses["rate card (courier_rates.json)"], "AWAITING_RATE_SLABS")
             self.assertNotIn("VERIFIED", [s for k, s in statuses.items() if "rate card" in k])
 

@@ -8,8 +8,8 @@ Input folder (default data/imports/onboarding/, git-ignored):
 
 With --apply, each section is written only if it validates with zero errors:
   data/packaging_bom.json                 bom, stock, packed_weight_g and verified: true
-  scripts/config/import_customs_rules.json importer.name, address, customer_care, gstin
-  scripts/config/export_rules.json         exporter.legal_name, address, gstin, iec and lut.lut_arn, lut.ad_code
+  data/company_profile.json (git-ignored)  importer_name, address, customer_care, gstin, iec, lut_arn, ad_code
+Tracked config under scripts/config/ is never modified by this script.
 
 The input folder must not be the committed fixture folder: fixture values are fake and must never reach live config.
 A verified BOM or filled profile does not mean CA sign-off. The scorecard keeps D9 items as AWAITING_CA_SIGNOFF.
@@ -49,6 +49,7 @@ class ConfigError(ValueError):
 @dataclass(frozen=True)
 class Paths:
     bom: Path = REPO_ROOT / "data" / "packaging_bom.json"
+    profile: Path = REPO_ROOT / "data" / "company_profile.json"
     import_rules: Path = REPO_ROOT / "scripts" / "config" / "import_customs_rules.json"
     export_rules: Path = REPO_ROOT / "scripts" / "config" / "export_rules.json"
     rate_cards: Path = REPO_ROOT / "data" / "rate_cards"
@@ -156,12 +157,6 @@ def _load_json(path: Path) -> dict:
     return json.loads(path.read_text(encoding="utf-8"))
 
 
-def _write_config(path: Path, mutate) -> None:
-    data = _load_json(path)
-    mutate(data)
-    atomic_write_json(path, data)
-
-
 def scorecard(paths: Paths, bom_ok: bool, profile_ok: bool, input_present: bool, applied: bool) -> list[dict]:
     rows = []
     if not bom_ok:
@@ -224,17 +219,8 @@ def bootstrap(input_dir: Path, *, apply: bool, paths: Paths = Paths()) -> dict:
                                               "verified": True, **bom_doc})
                 written.append(str(paths.bom))
             if profile_ok:
-                _write_config(paths.import_rules, lambda d: d["importer"].update(
-                    {"name": profile["importer_name"], "address": profile["address"],
-                     "customer_care": profile["customer_care"], "gstin": profile["gstin"]}))
-                written.append(str(paths.import_rules))
-
-                def _export(d: dict) -> None:
-                    d["exporter"].update({"legal_name": profile["importer_name"], "address": profile["address"],
-                                          "gstin": profile["gstin"], "iec": profile["iec"]})
-                    d["lut"].update({"lut_arn": profile["lut_arn"], "ad_code": profile["ad_code"]})
-                _write_config(paths.export_rules, _export)
-                written.append(str(paths.export_rules))
+                atomic_write_json(paths.profile, {"_note": "Written by config_bootstrap. Git-ignored; never commit.", **profile})
+                written.append(str(paths.profile))
     return {"input_dir": str(input_dir), "input_present": present, "apply": apply, "bom_verified": bom_ok,
             "profile_complete": profile_ok, "errors": errors, "written": written,
             "scorecard": scorecard(paths, bom_ok, profile_ok, present, applied=apply)}

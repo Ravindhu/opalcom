@@ -34,6 +34,7 @@ from china_import_calculator import ImportError_ as CalcError
 from china_import_calculator import allocate, match_watchlists
 from common import DEFAULT_STAGING_DIR, REPO_ROOT, TWO_PLACES, load_env, now_ist, payload_hash
 
+from config_util import load_company_profile, overlay_export_rules  # noqa: E402
 RULES_PATH = REPO_ROOT / "scripts" / "config" / "export_rules.json"
 EXPORT_DIR = REPO_ROOT / "data" / "imports" / "exports"
 MODELS = ("B2B_CARGO", "AMAZON_GLOBAL_FBA", "B2C_COURIER_CSBV")
@@ -83,7 +84,7 @@ def num(value, field: str, *, positive: bool = False) -> Decimal:
 
 
 def load_rules(path: Path) -> tuple[dict, list[str]]:
-    rules = json.loads(path.read_text(encoding="utf-8"))
+    rules = overlay_export_rules(json.loads(path.read_text(encoding="utf-8")), load_company_profile())
     warnings = []
     if rules.get("ca_verified") is not True:
         warnings.append("export rules are CA-UNVERIFIED (ca_verified: false): LUT, RoDTEP, Duty Drawback, IGST refund basis, FEMA windows and watchlists need CA and CHA sign-off (D9)")

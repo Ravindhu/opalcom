@@ -7,6 +7,10 @@ data/uptime-kuma/
 data/usage_log.lock
 usage_log.json
 
+# Company identifiers and real packaging BOM (never commit; see scripts/tests/fixtures/packaging_bom_template.json)
+data/company_profile.json
+data/packaging_bom.json
+
 # Secrets
 .env
 *.env

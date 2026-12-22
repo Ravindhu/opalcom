@@ -73,6 +73,30 @@ cd /opt/opalcom
 - [ ] Acknowledge each digest. The bus-factor rule (CLAUDE.md §2C) pauses marketplaces after 48 hours without acknowledgement.
 - [ ] Review `data/staging_approvals/` every day. Approve or reject PENDING items in ERPNext; nothing executes without `"status": "APPROVED"`.
 
+## Executor timer (disabled by default)
+
+`install.sh` installs `opalcom-executor.service` and `opalcom-executor.timer` from `deploy/`. The timer runs
+`scripts/execute_approved.py --live` every 15 minutes, but it is **installed disabled** and the script never enables it.
+
+Live writes need two gates, and both must be set:
+
+1. `OPALCOM_LIVE_ENABLED=1` in `.env` (the environment gate).
+2. `--live` in the unit (already present in the service file).
+
+Each record must also be `"status": "APPROVED"` (D8). Without an approved record the executor changes nothing.
+
+To enable it, and only after supervised live staging tests pass:
+
+```bash
+sudo systemctl enable --now opalcom-executor.timer
+systemctl list-timers opalcom-executor.timer      # confirm the next run
+```
+
+To stop it again: `sudo systemctl disable --now opalcom-executor.timer`.
+
+A fresh clone has no `data/packaging_bom.json` and no `data/company_profile.json`. Both are git-ignored. Run
+`python3 scripts/config_bootstrap.py --input-dir <folder> --apply` on the VPS first. The wave step skips until then.
+
 ## Local development and tests
 ```bash
 python3 -m unittest discover -s scripts/tests -t scripts/tests
