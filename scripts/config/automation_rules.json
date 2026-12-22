@@ -1,5 +1,5 @@
 {
-  "_notes": "Thresholds for the autonomous margin, ad, COD, bank and dead-stock controllers. Mirrors CLAUDE.md \u00a72C, \u00a73B and \u00a76-\u00a78 of the build spec. ca_verified stays false until the owner and CA review the numbers. Change only with owner approval.",
+  "_notes": "Thresholds for the autonomous margin, ad, COD, bank and dead-stock controllers. Mirrors CLAUDE.md §2C, §3B and §6-§8 of the build spec. ca_verified stays false until the owner and CA review the numbers. Change only with owner approval.",
   "ca_verified": false,
   "margin": {
     "floor_pct": {
@@ -41,5 +41,9 @@
     "top_bestsellers": 5,
     "coupon_valid_days": 30,
     "bundle_units_cap": 20
+  },
+  "erp": {
+    "price_list": "Standard Selling",
+    "_note": "UNVERIFIED: the Item Price list name must match the live ERPNext price list before any live write."
   }
 }

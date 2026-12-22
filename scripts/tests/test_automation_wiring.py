@@ -17,7 +17,7 @@ class WiringTests(unittest.TestCase):
         names = [n for n, _ in eng.build_full_cycle_steps(FIXTURES, None, None, False, dry_run=True)]
         self.assertLess(names.index("cod-firewall"), names.index("shiprocket-stage"))
         self.assertLess(names.index("email-fetch"), names.index("ceo-digest"))
-        self.assertEqual(names[-1], "ceo-digest")
+        self.assertEqual(names[-2:], ["ceo-digest", "execute-approved"])  # executor is the final step, dry-run in the cycle
 
     def test_dry_run_full_cycle_has_no_errors_on_fixtures(self):
         with tempfile.TemporaryDirectory() as tmp:

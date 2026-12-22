@@ -98,7 +98,10 @@ def evaluate_sku(row: dict, rules: dict) -> dict:
         proposals.append(bb)
     return {"sku_code": sku, "channel_type": channel, "status": "EVALUATED", "pre_ad_margin_pct": str(pre_ad.quantize(TWO_PLACES)),
             "tacos_pct": str(tacos.quantize(TWO_PLACES)), "post_ad_margin_pct": str(post_ad.quantize(TWO_PLACES)),
-            "floor_pct": str(floor), "stock_cover_days": str(cover), "ad_decision": ad_action, "proposals": proposals}
+            "floor_pct": str(floor), "stock_cover_days": str(cover), "ad_decision": ad_action, "proposals": proposals,
+            "pricing": {"price_inc_gst": str(price), "unit_variable_cost_inr": str(cost), "fee_pct": str(fee),
+                        "gst_pct": str(gst), "mrp_inr": str(dec(row["mrp_inr"], "mrp_inr")),
+                        "campaign_deal_lock": str(row["campaign_deal_lock"]).strip()}}
 
 
 def evaluate_buybox(row: dict, rules: dict, floor_pct: Decimal) -> dict | None:

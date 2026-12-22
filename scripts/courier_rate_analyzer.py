@@ -166,7 +166,7 @@ def run_quote(args, card: dict) -> dict:
     return {
         "report_type": "courier_quote", "status": "PENDING", "approved_by": None, "dry_run": args.dry_run,
         "generated_at": now_ist().isoformat(),
-        "input": {"state": args.state.upper(), "zone": zone, "payment": args.payment, "order_value_inr": str(value),
+        "input": {"so_no": (getattr(args, "so_no", None) or "").strip() or None, "state": args.state.upper(), "zone": zone, "payment": args.payment, "order_value_inr": str(value),
                   "dead_weight_g": str(dead), "box_cm": [str(d) for d in dims]},
         "weight": weight, "ranking": ranking,
         "recommended": next((r["courier"] for r in ranking if r["recommended"]), None),
@@ -254,6 +254,7 @@ def run(argv: list[str]) -> int:
     # quote mode
     parser.add_argument("--state", help="Destination state code, e.g. TN, KA, AS.")
     parser.add_argument("--payment", choices=["PREPAID", "COD"], help="Payment mode.")
+    parser.add_argument("--so-no", help="Optional Sales Order number; the executor needs it to book the winning courier.")
     parser.add_argument("--order-value", help="Order value INR.")
     parser.add_argument("--dead-weight-g", help="Packed dead weight in grams.")
     parser.add_argument("--length-cm")

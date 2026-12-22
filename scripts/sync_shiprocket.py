@@ -102,13 +102,18 @@ def book_approved(path: Path, *, env: dict, transport, ids: dict, bookings_path:
     record = load_record(path)
     if record["status"] != APPROVED:
         return {"file": path.name, "outcome": "REFUSED", "reason": f"status is {record['status']}, not APPROVED"}
-    payload = record["payload"]
+    return book_payload(record["payload"], file_name=path.name, env=env, transport=transport, ids=ids,
+                        bookings_path=bookings_path, details_dir=details_dir)
+
+
+def book_payload(payload: dict, *, file_name: str, env: dict, transport, ids: dict, bookings_path: Path, details_dir: Path) -> dict:
+    """Book one order. The caller is responsible for the authorisation (an APPROVED booking or an approved courier quote)."""
     so, courier = payload["so_no"], payload["courier"]
     if ids.get(courier) is None:
-        return {"file": path.name, "outcome": "REFUSED", "reason": f"no Shiprocket courier id for {courier} (fail closed)"}
+        return {"file": file_name, "outcome": "REFUSED", "reason": f"no Shiprocket courier id for {courier} (fail closed)"}
     details_file = details_dir / f"{so}.json"
     if not details_file.exists():
-        return {"file": path.name, "outcome": "REFUSED", "reason": "ship-to details file not found for this order"}
+        return {"file": file_name, "outcome": "REFUSED", "reason": "ship-to details file not found for this order"}
 
     def claim(data: dict):
         entry = data.get(so)
@@ -119,7 +124,7 @@ def book_approved(path: Path, *, env: dict, transport, ids: dict, bookings_path:
 
     existing = locked_update_json(bookings_path, {}, claim)
     if existing:
-        return {"file": path.name, "outcome": "SKIPPED_DUPLICATE", "ledger_status": existing}
+        return {"file": file_name, "outcome": "SKIPPED_DUPLICATE", "ledger_status": existing}
 
     if is_placeholder(env.get("SHIPROCKET_EMAIL")) or is_placeholder(env.get("SHIPROCKET_PASSWORD")):
         raise BookingError("Shiprocket credentials are blank or placeholders; set SHIPROCKET_EMAIL and SHIPROCKET_PASSWORD in .env")

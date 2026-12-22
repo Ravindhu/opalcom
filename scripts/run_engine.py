@@ -308,6 +308,16 @@ def run_full_cycle(steps: list[tuple[str, Step]]) -> dict:
     return results
 
 
+def execute_step(staging_dir: Path | None) -> Step:
+    """Final step. Plans APPROVED records only; live execution is run separately with --live and OPALCOM_LIVE_ENABLED=1."""
+    def step(_results: dict) -> dict:
+        import execute_approved as ea  # noqa: PLC0415
+        out = ea.execute_dry_run(staging_dir or DEFAULT_STAGING_DIR)
+        return {"status": "OK", "mode": out["mode"], "scanned": out["scanned"], "counts": out["counts"],
+                "files": [], "proposals": []}
+    return step
+
+
 def build_full_cycle_steps(input_dir: Path, as_of: str | None, staging_dir: Path | None, notify: bool,
                            dry_run: bool = False) -> list[tuple[str, Step]]:
     """Dependency order: email intake, then supply (wave, COD firewall), then the AWB stage that uses the
@@ -325,6 +335,7 @@ def build_full_cycle_steps(input_dir: Path, as_of: str | None, staging_dir: Path
         ("tds-msme", job_step("tds-msme", input_dir, as_of, staging_dir)),
         ("ai-cost-governor", ai_step),
         ("ceo-digest", digest_step(notify)),
+        ("execute-approved", execute_step(staging_dir)),
     ]
 
 

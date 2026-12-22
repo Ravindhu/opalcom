@@ -313,6 +313,51 @@ def check_export_documents() -> None:
                "" if ok else f"exit {code}; {err.strip()[:200]}")
 
 
+def check_bootstrap_and_executor() -> None:
+    """config_bootstrap and execute_approved: dry-run and refusal paths only, nothing written to live config or ERP."""
+    import hashlib
+    import tempfile
+    import shutil as _shutil
+
+    fixture = FIXTURES / "onboarding"
+    bom = REPO_ROOT / "data" / "packaging_bom.json"
+    before = hashlib.sha256(bom.read_bytes()).hexdigest() if bom.exists() else None
+    code, out, err = run_cmd([str(SCRIPTS / "config_bootstrap.py"), "--input-dir", str(fixture)])
+    ok = code == 0 and "DRY-RUN (nothing written)" in out and "READY_TO_APPLY" in out
+    record("PASS" if ok else "FAIL", "config_bootstrap dry-run scores the onboarding fixtures and writes nothing",
+           "" if ok else f"exit {code}; {(err or out).strip()[:200]}")
+    after = hashlib.sha256(bom.read_bytes()).hexdigest() if bom.exists() else None
+    record("PASS" if before == after else "FAIL", "config_bootstrap dry-run leaves data/packaging_bom.json unchanged")
+
+    code, out, err = run_cmd([str(SCRIPTS / "config_bootstrap.py"), "--input-dir", str(fixture), "--apply"])
+    ok = code == 3 and "fixture folder" in out
+    record("PASS" if ok else "FAIL", "config_bootstrap --apply refuses the fixture folder (exit 3)",
+           "" if ok else f"exit {code}")
+
+    with tempfile.TemporaryDirectory(prefix="opalcom-exec-") as tmp:
+        staging = Path(tmp) / "staging"
+        staging.mkdir()
+        rec_path = staging / "ad_margin_proposals_20261222.json"
+        rec_path.write_text(json.dumps({"action_type": "ad_margin_proposals", "status": "APPROVED", "executed_at": None,
+                                        "payload": {"results": []}}), encoding="utf-8")
+        sha_before = hashlib.sha256(rec_path.read_bytes()).hexdigest()
+        code, out, err = run_cmd([str(SCRIPTS / "execute_approved.py"), "--staging-dir", str(staging),
+                                  "--bookings", str(Path(tmp) / "bookings.json"), "--details-dir", str(Path(tmp) / "details")])
+        data = parse_json(out) or {}
+        ok = code == 0 and data.get("mode") == "dry-run" and data.get("scanned") == 1
+        record("PASS" if ok else "FAIL", "execute_approved dry-run plans an APPROVED record and exits 0",
+               "" if ok else f"exit {code}; {(err or out).strip()[:200]}")
+        sha_after = hashlib.sha256(rec_path.read_bytes()).hexdigest()
+        record("PASS" if sha_before == sha_after else "FAIL", "execute_approved dry-run leaves the record unchanged")
+
+        env = {k: v for k, v in os.environ.items() if k != "OPALCOM_LIVE_ENABLED"}
+        proc = subprocess.run([sys.executable, str(SCRIPTS / "execute_approved.py"), "--live", "--staging-dir", str(staging)],
+                              capture_output=True, text=True, env=env, timeout=60)
+        ok = proc.returncode == 3 and "OPALCOM_LIVE_ENABLED" in proc.stdout
+        record("PASS" if ok else "FAIL", "execute_approved --live without OPALCOM_LIVE_ENABLED=1 is refused (exit 3)",
+               "" if ok else f"exit {proc.returncode}")
+
+
 def check_automation_suite() -> None:
     """Autonomous suite: each new script's dry-run writes PENDING output or refuses, into temp folders only."""
     import tempfile
@@ -699,6 +744,7 @@ def main(argv: list[str] | None = None) -> int:
     check_export_calculator()
     check_export_documents()
     check_automation_suite()
+    check_bootstrap_and_executor()
     check_inspect_fixtures()
     pending = check_dry_runs()
     pending += check_full_cycle()
