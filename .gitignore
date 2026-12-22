@@ -20,3 +20,7 @@ data/packaging_bom.json
 __pycache__/
 *.pyc
 .pytest_cache/
+
+# Approval audit log and its lock: written by every run, never committed (AGENTS.md section 4)
+data/approval_audit.jsonl
+data/approval_audit.jsonl.lock
