@@ -341,6 +341,9 @@ def check_brand_registry() -> None:
                "" if ok else f"exit {code}; {(err or out).strip()[:200]}")
         code, out, err = run_cmd([str(SCRIPTS / "brand_registry_filing.py"), "--live", "--staging-dir", str(staging)])
         record("PASS" if code == 3 and "REFUSED" in out else "FAIL", "brand registry --live is refused (exit 3)")
+    import brand_registry_filing as brf_check
+    endpoint_ok = brf_check.load_endpoint().get("verified") is False
+    record("PASS" if endpoint_ok else "FAIL", "brand registry endpoint ships unverified (live submission refuses by default)")
 
 
 def check_deploy_executor_units() -> None:

@@ -7,6 +7,8 @@ Scans data/staging_approvals/*.json for records with status APPROVED and no exec
                                 ERP deal lock are re-checked first. Marketplace feed payloads are logged to staging, never sent.
                                 Other ad actions are reported as MANUAL (no automation exists for them).
   import_costing_*.json      -> ERPNext Landed Cost Voucher DRAFT carrying the costing summary (never posted)
+  brand_registry_filing      -> Brand Registry submission (summary only). Refuses until the endpoint is verified; the
+                                record then stays APPROVED, not FAILED, so it runs once the endpoint is ready.
   export_doc_parsed_*.json   -> ERPNext Comment on the matched Sales Invoice carrying shipping bill / e-BRC metadata.
                                 The invoice itself is never edited (post-filing lock, CLAUDE.md §3A(3)).
 
@@ -55,6 +57,7 @@ class Ctx:
     sr_ids: dict
     price_list: str
     erp_factory: object = None
+    brand_transport: object = None
     _erp: object = None
 
     def erp(self):
@@ -226,11 +229,25 @@ def handle_export(path: Path, record: dict, ctx: Ctx) -> list[dict]:
     return [act("COMMENT", "EXECUTED", f"comment added to Sales Invoice {invoice}", doctype="Comment", name=saved.get("name"))]
 
 
+def handle_brand(path: Path, record: dict, ctx: Ctx) -> list[dict]:
+    import brand_registry_filing as brf  # noqa: PLC0415
+    filing = record.get("payload") or {}
+    if not ctx.live:
+        return [act("BRAND_REGISTRY_SUBMIT", "PLANNED", f"would submit the {filing.get('brand_name')} filing summary")]
+    try:
+        receipt = brf.submit_live(filing, brf.load_endpoint(), ctx.env, transport=ctx.brand_transport)
+    except brf.BrandRegistryError as exc:
+        return [act("BRAND_REGISTRY_SUBMIT", "FAILED", str(exc))]
+    return [act("BRAND_REGISTRY_SUBMIT", "EXECUTED", "filing summary submitted", reference=receipt["reference"])]
+
+
 HANDLERS = {"courier_quote": handle_quote, "ad_margin_proposals": handle_ad,
-            "import_costing": handle_import, "export_doc_parsed": handle_export}
+            "import_costing": handle_import, "export_doc_parsed": handle_export, "brand_registry": handle_brand}
 
 
 def classify(path: Path, record: dict) -> str | None:
+    if record.get("action_type") == "brand_registry_filing":
+        return "brand_registry"
     if record.get("report_type") == "courier_quote":
         return "courier_quote"
     if record.get("action_type") == "ad_margin_proposals":
@@ -290,6 +307,11 @@ def process(path: Path, ctx: Ctx) -> dict:
     kind = classify(path, record)
     if kind is None:
         return {"file": name, "outcome": "SKIPPED_UNKNOWN_TYPE"}
+    if ctx.live and kind == "brand_registry":
+        import brand_registry_filing as brf  # noqa: PLC0415
+        reason = brf.submission_blocker(record.get("payload") or {}, brf.load_endpoint(), ctx.env)
+        if reason:  # configuration not ready: leave the approval intact for a later run
+            return {"file": name, "kind": kind, "outcome": "SKIPPED_NOT_READY", "detail": reason}
     body = record  # each handler reads the parts it needs (ad handler reads payload.results)
     handler = HANDLERS[kind]
     if not ctx.live:
@@ -314,9 +336,10 @@ def process(path: Path, ctx: Ctx) -> dict:
 
 
 def execute_all(staging_dir: Path, *, live: bool, env: dict, sr_transport, sr_ids: dict, bookings_path: Path,
-                details_dir: Path, price_list: str, erp_factory) -> dict:
+                details_dir: Path, price_list: str, erp_factory, brand_transport=None) -> dict:
     ctx = Ctx(live=live, staging_dir=staging_dir, env=env, bookings_path=bookings_path, details_dir=details_dir,
-              sr_transport=sr_transport, sr_ids=sr_ids, price_list=price_list, erp_factory=erp_factory)
+              sr_transport=sr_transport, sr_ids=sr_ids, price_list=price_list, erp_factory=erp_factory,
+              brand_transport=brand_transport)
     results = [process(p, ctx) for p in sorted(staging_dir.glob("*.json"))]
     return {"mode": "live" if live else "dry-run", "scanned": len(results),
             "counts": dict(Counter(r["outcome"] for r in results)), "results": results}

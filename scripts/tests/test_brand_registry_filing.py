@@ -35,7 +35,8 @@ class BrandRegistryTests(unittest.TestCase):
     def test_template_is_blocked_by_placeholders_and_missing_documents(self):
         filing = brf.build_filing(json.loads(TEMPLATE.read_text(encoding="utf-8")), self.vault, date(2026, 12, 23))
         self.assertFalse(filing["ready_for_submission"])
-        self.assertIn("brand_name", filing["placeholder_fields"])
+        self.assertIn("store_url", filing["placeholder_fields"])
+        self.assertNotIn("brand_name", filing["placeholder_fields"])  # set to Opalcom by the owner
         self.assertIn("trademark.registration_number", filing["placeholder_fields"])
         self.assertTrue(any("missing vault documents" in b for b in filing["blockers"]))
         self.assertTrue(any("not yet verified" in b for b in filing["blockers"]))

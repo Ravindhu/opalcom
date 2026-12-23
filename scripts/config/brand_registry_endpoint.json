@@ -1,0 +1,6 @@
+{
+  "_note": "Brand Registry submit endpoint. Owner must verify the provider's current documentation and set verified true. Until then live submission refuses.",
+  "base_url": "[REPLACE_BRAND_REGISTRY_BASE_URL]",
+  "submit_path": "[REPLACE_BRAND_REGISTRY_SUBMIT_PATH]",
+  "verified": false
+}

@@ -4,6 +4,9 @@ The marketplace endpoint is unverified and no credential is provisioned (AGENTS.
 is refused. The run checks the brand profile for placeholders, checks the compliance vault for each
 required document, and stages one PENDING filing summary. Nothing is sent to any marketplace.
 
+Live submission runs only through execute_approved.py --live (dual gate, APPROVED record, claim and receipt).
+Until the endpoint is verified (scripts/config/brand_registry_endpoint.json) it refuses and the record stays APPROVED.
+
 Usage:
   python3 scripts/brand_registry_filing.py                 # dry-run (default)
   python3 scripts/brand_registry_filing.py --live          # always refused, exit 3
@@ -18,14 +21,18 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+import urllib.error  # noqa: E402
+import urllib.request  # noqa: E402
+
 from approval_store import stage_pending  # noqa: E402
 from common import DEFAULT_STAGING_DIR, REPO_ROOT, now_ist  # noqa: E402
 
 PROFILE_PATH = REPO_ROOT / "scripts" / "config" / "brand_profile.json"
 VAULT_DIR = REPO_ROOT / "data" / "compliance_vault"
 EXIT_REFUSED = 3
-LIVE_REFUSAL = ("live Brand Registry submission is not built: marketplace endpoint unverified and no credential "
-                "provisioned (AGENTS.md §12). Only the dry-run checklist runs.")
+ENDPOINT_PATH = REPO_ROOT / "scripts" / "config" / "brand_registry_endpoint.json"
+LIVE_REFUSAL = ("this command never submits. Live submission runs only through execute_approved.py --live after the "
+                "owner approves the staged filing and the endpoint is verified.")
 SKIP_KEYS = {"_note", "verified", "marketplaces", "required_documents"}
 
 
@@ -89,6 +96,50 @@ def stage(filing: dict, staging_dir: Path, stamp: str) -> Path:
 
 def load_profile(path: Path) -> dict:
     return json.loads(path.read_text(encoding="utf-8"))
+
+
+class BrandRegistryError(RuntimeError):
+    pass
+
+
+def load_endpoint(path: Path = ENDPOINT_PATH) -> dict:
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def submission_blocker(filing: dict, cfg: dict, env: dict) -> str | None:
+    """Why a live submission must not run, or None when it may. Pure; never calls the network."""
+    if not filing.get("ready_for_submission"):
+        return "filing not ready: " + "; ".join(filing.get("blockers") or ["unknown"])
+    if cfg.get("verified") is not True:
+        return "brand registry endpoint not verified (scripts/config/brand_registry_endpoint.json)"
+    for key in ("base_url", "submit_path"):
+        if is_placeholder(str(cfg.get(key, ""))):
+            return f"endpoint {key} is still a placeholder"
+    if is_placeholder(str(env.get("BRAND_REGISTRY_TOKEN", ""))):
+        return "BRAND_REGISTRY_TOKEN is missing or a placeholder"
+    return None
+
+
+def http_transport(method: str, url: str, body: dict, token: str | None) -> dict:
+    req = urllib.request.Request(url, data=json.dumps(body).encode("utf-8"), method=method, headers={
+        "Authorization": f"Bearer {token}", "Content-Type": "application/json"})
+    try:
+        with urllib.request.urlopen(req, timeout=30) as resp:  # noqa: S310 - endpoint verified by the owner
+            return json.loads(resp.read() or b"{}")
+    except urllib.error.HTTPError as exc:
+        raise BrandRegistryError(f"brand registry HTTP {exc.code}") from None
+
+
+def submit_live(filing: dict, cfg: dict, env: dict, transport=None) -> dict:
+    """Send the filing SUMMARY only (brand, marketplaces, document keys and file names), never document contents."""
+    blocker = submission_blocker(filing, cfg, env)
+    if blocker:
+        raise BrandRegistryError(blocker)
+    url = cfg["base_url"].rstrip("/") + cfg["submit_path"]
+    body = {"brand_name": filing["brand_name"], "marketplaces": filing["marketplaces"], "as_of": filing["as_of"],
+            "documents": [{"key": d["key"], "files": d["files"]} for d in filing["documents"]]}
+    resp = (transport or http_transport)("POST", url, body, env["BRAND_REGISTRY_TOKEN"])
+    return {"reference": str((resp or {}).get("reference") or (resp or {}).get("id") or "")}
 
 
 def run(argv: list[str] | None = None) -> int:
