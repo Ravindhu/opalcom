@@ -320,6 +320,18 @@ def run_full_cycle(steps: list[tuple[str, Step]]) -> dict:
     return results
 
 
+def brand_registry_step(staging_dir: Path | None) -> Step:
+    """Brand Registry checklist. Dry-run only; stages one PENDING summary, never submits."""
+    def step(_results: dict) -> dict:
+        import brand_registry_filing as brf  # noqa: PLC0415
+        today = now_ist().date()
+        filing = brf.build_filing(brf.load_profile(brf.PROFILE_PATH), brf.VAULT_DIR, today)
+        path = brf.stage(filing, staging_dir or DEFAULT_STAGING_DIR, f"{today:%Y%m%d}")
+        return {"status": "OK", "ready_for_submission": filing["ready_for_submission"], "blockers": len(filing["blockers"]),
+                "files": [str(path)], "proposals": []}
+    return step
+
+
 def execute_step(staging_dir: Path | None) -> Step:
     """Final step. Plans APPROVED records only; live execution is run separately with --live and OPALCOM_LIVE_ENABLED=1."""
     def step(_results: dict) -> dict:
@@ -346,6 +358,7 @@ def build_full_cycle_steps(input_dir: Path, as_of: str | None, staging_dir: Path
         ("meesho-orders", job_step("meesho-orders", input_dir, as_of, staging_dir)),
         ("tds-msme", job_step("tds-msme", input_dir, as_of, staging_dir)),
         ("ai-cost-governor", ai_step),
+        ("brand-registry", brand_registry_step(staging_dir)),
         ("ceo-digest", digest_step(notify)),
         ("execute-approved", execute_step(staging_dir)),
     ]

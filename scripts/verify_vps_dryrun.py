@@ -330,6 +330,19 @@ def check_dead_stock_aging() -> None:
         record("FAIL", "dead-stock aging alerts at 30/60/90 days map to info/warning/danger", str(exc)[:200])
 
 
+def check_brand_registry() -> None:
+    """Brand Registry: template is blocked, dry-run stages PENDING with no live effect, --live is refused."""
+    import tempfile
+    with tempfile.TemporaryDirectory() as tmp:
+        staging = Path(tmp) / "staging"
+        code, out, err = run_cmd([str(SCRIPTS / "brand_registry_filing.py"), "--staging-dir", str(staging), "--as-of", "2026-12-23"])
+        ok = code == 0 and '"ready_for_submission": false' in out and '"status": "PENDING"' in out
+        record("PASS" if ok else "FAIL", "brand registry dry-run blocks the placeholder template and stages PENDING",
+               "" if ok else f"exit {code}; {(err or out).strip()[:200]}")
+        code, out, err = run_cmd([str(SCRIPTS / "brand_registry_filing.py"), "--live", "--staging-dir", str(staging)])
+        record("PASS" if code == 3 and "REFUSED" in out else "FAIL", "brand registry --live is refused (exit 3)")
+
+
 def check_deploy_executor_units() -> None:
     """Executor unit files exist, run --live, use a 15-minute interval, and install.sh ships them disabled."""
     svc = REPO_ROOT / "deploy" / "opalcom-executor.service"
@@ -781,6 +794,7 @@ def main(argv: list[str] | None = None) -> int:
     check_bootstrap_and_executor()
     check_deploy_executor_units()
     check_dead_stock_aging()
+    check_brand_registry()
     check_inspect_fixtures()
     pending = check_dry_runs()
     pending += check_full_cycle()

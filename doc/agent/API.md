@@ -137,6 +137,7 @@ For each integration: purpose, authentication, operations used, and failure hand
 - **Purpose:** orders, inventory, fees, settlement reports, FBA transfers, listing status, Brand Registry signals.
 - **Auth:** Login with Amazon (LWA) refresh token plus AWS credentials for signing; role assumption as configured for the seller account.
 - **Operations:** `getOrders`, `getInventorySummaries`, `createReport` / `getReport` (settlement and fee reports), `getListingsItem` (read only in MVP).
+- **Brand Registry filing:** checklist and dry-run staging only (`scripts/brand_registry_filing.py`). It checks `scripts/config/brand_profile.json` for placeholders and `data/compliance_vault/` for required documents, then stages a PENDING summary. Live submission is not built: the endpoint is unverified and no credential is provisioned (AGENTS.md §12). `--live` is refused.
 - **Writes:** listing and price updates only via executor after approval. Listing writes are post-MVP.
 - **Rate limits:** per-operation token buckets; honour response headers; back off on 429.
 - **Failure:** retry idempotent reads with backoff; report-based pulls are retried by creating a new report if the previous one fails.

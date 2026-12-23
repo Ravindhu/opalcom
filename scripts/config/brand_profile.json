@@ -1,0 +1,20 @@
+{
+  "_note": "Brand identity for marketplace Brand Registry filing. Placeholders block readiness. Owner fills these and sets verified true after checking. Mirror context.md section 3.",
+  "brand_name": "[REPLACE_BRAND_NAME]",
+  "store_url": "https://[REPLACE_STORE_DOMAIN]",
+  "positioning": "[REPLACE_BRAND_POSITIONING]",
+  "trademark": {
+    "owner_name": "[REPLACE_TM_OWNER_NAME]",
+    "registration_number": "[REPLACE_TM_NUMBER]",
+    "class": "[REPLACE_TM_CLASS]",
+    "status": "[REPLACE_TM_STATUS]"
+  },
+  "marketplaces": ["amazon_in", "flipkart"],
+  "required_documents": [
+    {"key": "trademark_certificate", "label": "Trademark registration certificate (TM-A / R)"},
+    {"key": "brand_authorization_letter", "label": "Brand Authorization Letter"},
+    {"key": "supplier_gst_invoice", "label": "Supplier GST invoice"},
+    {"key": "packaging_proof", "label": "LMPC packaging proof"}
+  ],
+  "verified": false
+}

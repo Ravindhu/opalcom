@@ -24,3 +24,6 @@ __pycache__/
 # Approval audit log and its lock: written by every run, never committed (AGENTS.md section 4)
 data/approval_audit.jsonl
 data/approval_audit.jsonl.lock
+
+# Compliance vault mirror: brand, trademark and supplier documents. Never committed.
+data/compliance_vault/
