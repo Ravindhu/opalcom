@@ -1,0 +1,9 @@
+{
+  "_note": "FIXTURE. Electronic cash ledger balances as at the start of the filing. CA to confirm the TCS head.",
+  "igst": "0.00",
+  "cgst": "0.00",
+  "sgst": "0.00",
+  "cess": "0.00",
+  "tcs_claimed_inr": "355.00",
+  "tcs_claimed_head": "IGST"
+}

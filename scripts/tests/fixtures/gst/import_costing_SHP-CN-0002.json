@@ -1,0 +1,6 @@
+{
+  "_note": "FIXTURE. BoE not yet filed by the CHA, so it cannot match GSTR-2B.",
+  "shipment_id": "SHP-CN-0002",
+  "status": "PENDING",
+  "bill_of_entry": {"boe_number": "PENDING_CHA_FILING", "boe_date": "PENDING_CHA_FILING", "igst_itc_inr": "2000.00", "status": "PENDING_CHA_FILING"}
+}

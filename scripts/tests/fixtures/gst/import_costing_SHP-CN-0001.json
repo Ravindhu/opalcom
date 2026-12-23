@@ -1,0 +1,6 @@
+{
+  "_note": "FIXTURE shaped like china_import_calculator output. BoE filed.",
+  "shipment_id": "SHP-CN-0001",
+  "status": "PENDING",
+  "bill_of_entry": {"boe_number": "BOE-9001", "boe_date": "2026-12-09", "igst_itc_inr": "5400.00", "status": "FILED"}
+}

@@ -346,6 +346,19 @@ def check_brand_registry() -> None:
     record("PASS" if endpoint_ok else "FAIL", "brand registry endpoint ships unverified (live submission refuses by default)")
 
 
+def check_gst_filing_packet() -> None:
+    """GST packet: the dry-run for 2026-12 writes the packet with ca_verified false; --live is refused (exit 3)."""
+    code, out, err = run_cmd([str(SCRIPTS / "gst_filing_prep.py"), "--period", "2026-12", "--dry-run"])
+    manifest = REPO_ROOT / "data" / "staging_approvals" / "gst_packet_202612" / "packet_manifest.json"
+    ok = code == 0 and manifest.exists()
+    doc = json.loads(manifest.read_text(encoding="utf-8")) if ok else {}
+    ok = ok and doc.get("ca_verified") is False and doc.get("status") == "PENDING_CA_REVIEW"
+    record("PASS" if ok else "FAIL", "GST packet dry-run writes PENDING_CA_REVIEW with ca_verified false",
+           "" if ok else f"exit {code}; {(err or out).strip()[:200]}")
+    code, out, err = run_cmd([str(SCRIPTS / "gst_filing_prep.py"), "--period", "2026-12", "--live"])
+    record("PASS" if code == 3 and "REFUSED" in out else "FAIL", "GST packet --live is refused (exit 3)")
+
+
 def check_deploy_executor_units() -> None:
     """Executor unit files exist, run --live, use a 15-minute interval, and install.sh ships them disabled."""
     svc = REPO_ROOT / "deploy" / "opalcom-executor.service"
@@ -798,6 +811,7 @@ def main(argv: list[str] | None = None) -> int:
     check_deploy_executor_units()
     check_dead_stock_aging()
     check_brand_registry()
+    check_gst_filing_packet()
     check_inspect_fixtures()
     pending = check_dry_runs()
     pending += check_full_cycle()

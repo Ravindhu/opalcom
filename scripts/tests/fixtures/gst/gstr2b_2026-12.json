@@ -1,0 +1,12 @@
+{
+  "_note": "FIXTURE. The GSTR-2B portal export shape is UNVERIFIED against the live portal.",
+  "period": "2026-12",
+  "b2b": [
+    {"ctin": "29FFFFF0000F1Z9", "inum": "SUP-1001", "idt": "2026-12-04", "taxable": "10000.00", "cgst": "0.00", "sgst": "0.00", "igst": "1800.00"},
+    {"ctin": "27GGGGG0000G1Z1", "inum": "PKG-220", "idt": "2026-12-08", "taxable": "5000.00", "cgst": "450.00", "sgst": "440.00", "igst": "0.00"},
+    {"ctin": "27HHHHH0000H1Z2", "inum": "PKG-221", "idt": "2026-12-09", "taxable": "10000.00", "cgst": "0.00", "sgst": "0.00", "igst": "1001.00"}
+  ],
+  "imports": [
+    {"boe_no": "BOE-9001", "boe_date": "2026-12-09", "igst": "5400.00"}
+  ]
+}

@@ -1,0 +1,6 @@
+invoice_no,invoice_date,supplier_gstin,supplier_name,category,taxable_value,cgst,sgst,igst
+SUP-1001,2026-12-04,29FFFFF0000F1Z9,Fake Packaging Supplier,packaging,10000.00,0.00,0.00,1800.00
+PKG-220,2026-12-08,27GGGGG0000G1Z1,Fake Box Maker,packaging,5000.00,450.00,450.00,0.00
+PKG-221,2026-12-09,27HHHHH0000H1Z2,Fake Corrugate Co,packaging,10000.00,0.00,0.00,1000.00
+CHA-77,2026-12-11,33IIIII0000I1Z3,Fake CHA Agent,courier_cha,3000.00,270.00,270.00,0.00
+CAR-9,2026-12-12,33JJJJJ0000J1Z4,Fake Motor Dealer,motor_vehicle,800000.00,72000.00,72000.00,0.00
