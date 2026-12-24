@@ -102,11 +102,14 @@ def adapt_payments(rows: list[dict], period: str, rules: dict) -> dict:
 
 
 def reconcile(sales: list[dict], settlements: list[dict], bank: list[dict]) -> dict:
+    """Settlement net vs payments, and settlement UTR vs bank credit. Any variance above the tolerance, a settlement
+    with no bank credit, and a bank credit with no settlement are REVIEW items. Nothing is auto-corrected."""
     by_set: dict[str, Decimal] = {}
     for s in sales:
         if s["settlement_id"]:
             by_set[s["settlement_id"]] = by_set.get(s["settlement_id"], Decimal("0")) + s["net_inr"]
     bank_by_utr = {b["utr"].strip(): money(b["credit_inr"]) for b in bank}
+    settlement_utrs = {x["utr"].strip() for x in settlements}
     rows, orphan = [], sorted({s["settlement_id"] for s in sales if s["settlement_id"]}
                               - {x["settlement_id"].strip() for x in settlements})
     for st in settlements:
@@ -118,17 +121,25 @@ def reconcile(sales: list[dict], settlements: list[dict], bank: list[dict]) -> d
         bank_var = None if bank_credit is None else money(bank_credit - amount)
         problems = []
         if abs(settle_var) > TOL:
-            problems.append(f"SETTLEMENT_MISMATCH: variance {settle_var}")
+            problems.append(f"SETTLEMENT_VARIANCE {settle_var}: payments do not net to the settlement amount")
         if bank_credit is None:
             problems.append("BANK_UNMATCHED: no bank credit carries this UTR")
         elif abs(bank_var) > TOL:
-            problems.append(f"BANK_MISMATCH: variance {bank_var}")
-        rows.append({"settlement_id": sid, "settled_on": st["settled_on"].strip(), "utr": utr,
+            problems.append(f"BANK_VARIANCE {bank_var}: bank credit differs from the settlement amount")
+        rows.append({"settlement_id": sid, "channel": st.get("channel", "").strip() or "gateway",
+                     "settled_on": st["settled_on"].strip(), "utr": utr,
                      "payment_count": sum(1 for s in sales if s["settlement_id"] == sid),
                      "expected_net_inr": expected, "settlement_amount_inr": amount, "settlement_variance_inr": settle_var,
                      "bank_credit_inr": bank_credit, "bank_variance_inr": bank_var,
-                     "status": "OK" if not problems else problems[0].split(":")[0], "detail": "; ".join(problems) or "matched"})
-    return {"rows": rows, "orphan_settlement_ids": orphan}
+                     "status": "OK" if not problems else "REVIEW", "detail": "; ".join(problems) or "matched"})
+    bank_only = []
+    for b in bank:
+        utr = b["utr"].strip()
+        if utr not in settlement_utrs:
+            credit = money(b["credit_inr"])
+            bank_only.append({"utr": utr, "txn_date": b.get("txn_date", "").strip(), "credit_inr": credit,
+                              "status": "REVIEW", "detail": "UNMATCHED_BANK_CREDIT: no settlement statement carries this UTR"})
+    return {"rows": rows, "orphan_settlement_ids": orphan, "bank_only": bank_only}
 
 
 def run_gateway(period: str, *, input_dir: Path, output_dir: Path, rules: dict) -> dict:
@@ -140,12 +151,14 @@ def run_gateway(period: str, *, input_dir: Path, output_dir: Path, rules: dict) 
     exceptions = adapted["exceptions"] + [{"payment_id": sid, "reason": "SETTLEMENT_NOT_IN_FILE: payments carry a settlement id absent from the settlements file"}
                                           for sid in recon["orphan_settlement_ids"]]
     warnings = [s["payment_id"] + ": " + s["warnings"] for s in adapted["sales"] if s["warnings"]]
+    review_items = [r for r in recon["rows"] if r["status"] == "REVIEW"] + recon["bank_only"]
     fee_gst = money(sum(s["tax_inr"] for s in adapted["sales"]))
     output_dir.mkdir(parents=True, exist_ok=True)
     head = {"period": period, "status": STATUS, "ca_verified": False, "warning": CA_WARNING, "live_effect": "none"}
     summary = {**head, "payments_included": len(adapted["sales"]), "payments_skipped_status": adapted["skipped_status"],
                "exceptions": exceptions, "warnings": warnings,
                "settlements": {r["settlement_id"]: r["status"] for r in recon["rows"]},
+               "bank_only_credits": recon["bank_only"], "review_items": len(review_items),
                "gateway_fee_gst_candidate_inr": fee_gst,
                "gateway_fee_gst_note": "Candidate ITC on gateway fees and GST. CA to confirm before booking."}
     write_csv(output_dir / f"gateway_sales_{yyyymm}.csv", adapted["sales"] or [{"status": "NONE"}])

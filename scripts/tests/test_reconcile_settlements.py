@@ -2,6 +2,7 @@
 import contextlib
 import io
 import json
+import shutil
 import sys
 import tempfile
 import unittest
@@ -113,13 +114,64 @@ class RefundAndSettlementTests(unittest.TestCase):
         self.assertEqual(rows["SET-1201"]["status"], "OK")
         self.assertEqual(rows["SET-1201"]["expected_net_inr"], Decimal("4001.29"))
         self.assertEqual(rows["SET-1202"]["expected_net_inr"], Decimal("708.70"))
-        self.assertEqual(rows["SET-1202"]["status"], "BANK_MISMATCH")
+        self.assertEqual(rows["SET-1202"]["status"], "REVIEW")
+        self.assertIn("BANK_VARIANCE -8.70", rows["SET-1202"]["detail"])
         self.assertEqual(rows["SET-1202"]["bank_variance_inr"], Decimal("-8.70"))
 
     def test_bank_unmatched_utr_is_reported(self):
         settlements = [{"settlement_id": "SET-9", "settled_on": "2026-12-30", "amount_inr": "0", "utr": "NOPE"}]
         recon = rs.reconcile([], settlements, [])
-        self.assertEqual(recon["rows"][0]["status"], "BANK_UNMATCHED")
+        self.assertEqual(recon["rows"][0]["status"], "REVIEW")
+        self.assertIn("BANK_UNMATCHED", recon["rows"][0]["detail"])
+
+    def test_unmatched_bank_credit_is_a_review_item(self):
+        bank = gfp.read_csv(rs.FIXTURE_DIR / f"gateway_bank_credits_{PERIOD}.csv") + [
+            {"txn_date": "2026-12-27", "description": "NEFT CR UNKNOWN", "credit_inr": "1500.00", "utr": "FAKEUTR000000099"}]
+        settlements = gfp.read_csv(rs.FIXTURE_DIR / f"gateway_settlements_{PERIOD}.csv")
+        recon = rs.reconcile(self.res["sales"], settlements, bank)
+        self.assertEqual([b["utr"] for b in recon["bank_only"]], ["FAKEUTR000000099"])
+        self.assertEqual(recon["bank_only"][0]["status"], "REVIEW")
+        self.assertEqual(recon["bank_only"][0]["credit_inr"], Decimal("1500.00"))
+
+    def test_variance_at_exactly_tolerance_is_not_a_review(self):
+        sales = [{"settlement_id": "SET-5", "net_inr": Decimal("100.00")}]
+        settlements = [{"settlement_id": "SET-5", "settled_on": "2026-12-01", "amount_inr": "101.00", "utr": "U5"}]
+        bank = [{"txn_date": "2026-12-01", "credit_inr": "101.00", "utr": "U5"}]
+        row = rs.reconcile(sales, settlements, bank)["rows"][0]
+        self.assertEqual(row["status"], "OK")
+        bank_within = [{"txn_date": "2026-12-01", "credit_inr": "101.01", "utr": "U5"}]  # 0.01 off: still OK
+        self.assertEqual(rs.reconcile(sales, settlements, bank_within)["rows"][0]["status"], "OK")
+        bank_over = [{"txn_date": "2026-12-01", "credit_inr": "102.01", "utr": "U5"}]  # 1.01 off: REVIEW
+        self.assertEqual(rs.reconcile(sales, settlements, bank_over)["rows"][0]["status"], "REVIEW")
+
+    def test_settlement_variance_is_a_review_item(self):
+        sales = [{"settlement_id": "SET-6", "net_inr": Decimal("100.00")}]
+        settlements = [{"settlement_id": "SET-6", "settled_on": "2026-12-01", "amount_inr": "90.00", "utr": "U6"}]
+        bank = [{"txn_date": "2026-12-01", "credit_inr": "90.00", "utr": "U6"}]
+        row = rs.reconcile(sales, settlements, bank)["rows"][0]
+        self.assertEqual(row["status"], "REVIEW")
+        self.assertIn("SETTLEMENT_VARIANCE -10.00", row["detail"])
+
+    def test_marketplace_channel_is_carried_through_and_defaults_to_gateway(self):
+        sales = [{"settlement_id": "SET-7", "net_inr": Decimal("5.00")}]
+        settlements = [{"settlement_id": "SET-7", "settled_on": "2026-12-01", "amount_inr": "5.00", "utr": "U7",
+                        "channel": "marketplace_amazon"}]
+        self.assertEqual(rs.reconcile(sales, settlements, [])["rows"][0]["channel"], "marketplace_amazon")
+        settlements[0].pop("channel")
+        self.assertEqual(rs.reconcile(sales, settlements, [])["rows"][0]["channel"], "gateway")
+
+    def test_run_summary_counts_review_items_and_lists_bank_only_credits(self):
+        with tempfile.TemporaryDirectory() as t:
+            src = Path(t) / "in"
+            shutil.copytree(rs.FIXTURE_DIR, src)
+            (src / f"gateway_bank_credits_{PERIOD}.csv").write_text(
+                "txn_date,description,credit_inr,utr\n"
+                "2026-12-08,RAZORPAY SETTLEMENT SET-1201,4001.29,FAKEUTR000000011\n"
+                "2026-12-22,RAZORPAY SETTLEMENT SET-1202,700.00,FAKEUTR000000012\n"
+                "2026-12-27,NEFT CR UNKNOWN,1500.00,FAKEUTR000000099\n", encoding="utf-8")
+            summary = rs.run_gateway(PERIOD, input_dir=src, output_dir=Path(t) / "out", rules=RULES)
+        self.assertEqual(summary["review_items"], 2)  # SET-1202 bank variance + unknown credit
+        self.assertEqual(summary["bank_only_credits"][0]["utr"], "FAKEUTR000000099")
 
     def test_settlement_id_absent_from_file_is_reported_as_orphan(self):
         recon = rs.reconcile(self.res["sales"], [], [])

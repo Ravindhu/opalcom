@@ -88,7 +88,8 @@ separate state-wise packets. Run the compiler once per branch GSTIN folder, and 
   digits do not match the place of supply is a warning, not an automatic correction. A refund for a payment captured in an
   earlier month is flagged for a credit note in the current period. The filed original is never amended.
 - Each settlement is checked twice: its net against the payments, and its UTR against the bank credit. Both use the ₹1.00
-  tolerance.
+  tolerance. A variance above the tolerance, a settlement with no bank credit, and a bank credit with no settlement are
+  `REVIEW` items. Nothing is auto-corrected.
 - `ca_verified` is written as `false` everywhere. The compiler refuses to write `true`, and it refuses a rules file with
   `ca_verified: true`.
 
@@ -102,7 +103,11 @@ Implemented in `settle()`. The same order applies to the ITC step and then to th
 4. CGST and SGST never offset each other, in either direction. Tests check every combination.
 
 Each step runs only on what the earlier steps left over. The trail is written to `gstr3b_draft` under `table_6_1.offset_trail`.
-Ordering is implemented as stated here. The CA confirms it before any payment.
+**Verification status: implemented, NOT verified.** Sources checked: CBIC Circular 98/17/2019-GST (dated 23 April 2019),
+read as a summary of the circular PDF, and a secondary commentary on Section 49A and Rule 88A. The two conflict on one point.
+The circular summary says CGST credit may pay only CGST liability, and SGST credit only SGST liability. The commentary says
+CGST and SGST credit may pay IGST once IGST credit is exhausted. The module follows the commentary reading. The CA must confirm
+against the official text of Section 49(5)/49A and Rule 88A before any payment.
 
 ### Export placement and Table 9B
 
@@ -127,6 +132,7 @@ Ordering is implemented as stated here. The CA confirms it before any payment.
 - ERPNext Sales Invoice and Purchase Invoice field names and export shape are unverified. The CSV fixtures define the shape.
 - GSTR-2B portal export shape is unverified. The JSON fixture defines it.
 - The Razorpay payments and settlements export shape is unverified. The fixtures in `scripts/tests/fixtures/gateway/` define it.
+- ITC offset order (CGST and SGST credit against IGST liability) is NOT verified. See the status note under the offset order.
 - The RCM treatment (base value, forex markup exclusion, 3.1(d) and 4A(2) placement, pre-registration ITC block) is for CA
   confirmation.
 - `gst_rules.json` `gst_registration_date` is a fixture value. The CA confirms the real date from the company profile.
