@@ -1,11 +1,24 @@
 {
   "_note": "Structural defaults for the GST filing packet. Every value needs CA confirmation (D9). Not a tax determination.",
   "ca_verified": false,
-  "port_codes": ["INMAA1", "INMAA4", "INTUT1"],
+  "port_codes": [
+    "INMAA1",
+    "INMAA4",
+    "INTUT1"
+  ],
   "b2c_large_threshold_inr": "250000.00",
   "variance_tolerance_inr": "1.00",
   "tcs_rate_pct": "0.5",
-  "tcs_marketplace_channels": ["marketplace_amazon", "marketplace_flipkart", "marketplace_meesho"],
-  "blocked_itc_categories": ["motor_vehicle", "food_beverage_outdoor", "club_membership", "personal_consumption", "works_contract_immovable"],
-  "cash_ledger_tcs_head": "IGST"
+  "tcs_marketplace_channels": [
+    "marketplace_amazon",
+    "marketplace_flipkart",
+    "marketplace_meesho"
+  ],
+  "blocked_itc_categories": [
+    "motor_vehicle",
+    "food_beverage_outdoor",
+    "club_membership",
+    "personal_consumption",
+    "works_contract_immovable"
+  ]
 }

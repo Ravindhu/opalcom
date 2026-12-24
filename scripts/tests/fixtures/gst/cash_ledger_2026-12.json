@@ -1,9 +1,7 @@
 {
-  "_note": "FIXTURE. Electronic cash ledger balances as at the start of the filing. CA to confirm the TCS head.",
+  "_note": "FIXTURE. Opening electronic cash ledger balances. TCS credits come from tcs_statement, under the heads it reports.",
   "igst": "0.00",
   "cgst": "0.00",
   "sgst": "0.00",
-  "cess": "0.00",
-  "tcs_claimed_inr": "355.00",
-  "tcs_claimed_head": "IGST"
+  "cess": "0.00"
 }

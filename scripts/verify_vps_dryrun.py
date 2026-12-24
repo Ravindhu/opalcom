@@ -357,6 +357,12 @@ def check_gst_filing_packet() -> None:
            "" if ok else f"exit {code}; {(err or out).strip()[:200]}")
     code, out, err = run_cmd([str(SCRIPTS / "gst_filing_prep.py"), "--period", "2026-12", "--live"])
     record("PASS" if code == 3 and "REFUSED" in out else "FAIL", "GST packet --live is refused (exit 3)")
+    draft = REPO_ROOT / "data" / "staging_approvals" / "gst_packet_202612" / "gstr3b_draft_202612.json"
+    payable = ""
+    if draft.exists():
+        payable = json.loads(draft.read_text(encoding="utf-8")).get("table_6_1", {}).get("total_pmt06_payable_inr", "")
+    record("PASS" if payable == "78786.71" else "FAIL", "GST fixture PMT-06 payable is 78786.71 (hand calculation)",
+           "" if payable == "78786.71" else f"got {payable!r}")
 
 
 def check_deploy_executor_units() -> None:

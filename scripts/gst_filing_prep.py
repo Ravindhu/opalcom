@@ -27,6 +27,11 @@ STAGING_ROOT = REPO_ROOT / "data" / "staging_approvals"
 SNAPSHOT_DIR = STAGING_ROOT / "gst_filed_snapshots"
 TWO = Decimal("0.01")
 HEADS = ("igst", "cgst", "sgst", "cess")
+H3 = ("igst", "cgst", "sgst")
+# Export GST modes: WPAY (IGST paid) and WOPAY (LUT, no IGST). The ERP and export calculator use the second names.
+GST_MODE_ALIASES = {"WPAY": "WITH_IGST", "WITH_IGST": "WITH_IGST", "WOPAY": "LUT_ZERO_RATED", "LUT_ZERO_RATED": "LUT_ZERO_RATED"}
+DOMESTIC_KEYS = ("table4_b2b", "table5_b2c_large", "table7_b2c_small", "table9b_domestic")
+EXPORT_KEYS = ("table6a_exports", "table9b_export")
 CA_WARNING = "DRAFT FOR CA VERIFICATION ONLY (D9) — Do not upload or pay challan until CA approves."
 EXIT_REFUSED = 3
 LIVE_REFUSAL = ("live ERP or GST portal reads and submissions are not built. This compiler runs on fixtures or an "
@@ -84,14 +89,18 @@ def jsonable(value):
 
 # ---------- sales ----------
 def normalise_sale(r: dict) -> dict:
+    is_cn = yes(r["is_credit_note"])
+    note_type = r.get("note_type", "").strip().lower()
+    note = "credit" if is_cn else ("debit" if note_type == "debit" else "invoice")
+    raw_mode = r.get("gst_mode", "").strip().upper()
     return {
         "invoice_no": r["invoice_no"].strip(), "invoice_date": r["invoice_date"].strip(),
         "channel": r["channel"].strip(), "supplier_gstin": r["supplier_gstin"].strip(),
         "place": r["place_of_supply"].strip().zfill(2), "buyer_gstin": r["buyer_gstin"].strip(),
         "hsn": r["hsn"].strip(), "qty": int(Decimal(r["qty"].strip() or "0")),
         "rate": num(r["gst_rate"]), "taxable": num(r["taxable_value"]), "cgst": num(r["cgst"]), "sgst": num(r["sgst"]),
-        "igst": num(r["igst"]), "cess": num(r["cess"]), "is_cn": yes(r["is_credit_note"]),
-        "original": r.get("original_invoice_no", "").strip(), "gst_mode": r.get("gst_mode", "").strip(),
+        "igst": num(r["igst"]), "cess": num(r["cess"]), "is_cn": is_cn, "note": note, "is_note": note != "invoice",
+        "original": r.get("original_invoice_no", "").strip(), "gst_mode": GST_MODE_ALIASES.get(raw_mode, raw_mode),
         "sb_no": r.get("shipping_bill_no", "").strip(), "sb_date": r.get("shipping_bill_date", "").strip(),
         "port": r.get("port_code", "").strip(), "value": num(r["invoice_value"]),
     }
@@ -103,19 +112,19 @@ def tax_total(row: dict) -> Decimal:
 
 def sale_exception(r: dict, rules: dict) -> str | None:
     if r["channel"] == "export":
-        if r["is_cn"]:
-            return "export credit note: CA to confirm treatment"
         if r["gst_mode"] not in ("LUT_ZERO_RATED", "WITH_IGST"):
-            return f"unknown gst_mode {r['gst_mode']!r}"
+            return f"unknown export gst_mode {r['gst_mode']!r} (WPAY or WOPAY expected)"
         if r["gst_mode"] == "LUT_ZERO_RATED" and r["igst"] != 0:
-            return "LUT zero-rated export carries IGST"
+            return "WOPAY (LUT zero-rated) export carries IGST"
+        if r["gst_mode"] == "WITH_IGST" and r["igst"] == 0 and not r["is_note"]:
+            return "WPAY export carries no IGST"
+        if r["is_note"]:
+            return None  # export notes route to Table 9B; the shipping bill belongs to the original invoice
         if not r["sb_no"] or not r["sb_date"]:
             return "export without shipping bill number or date (excluded until filed)"
         if r["port"] not in rules["port_codes"]:
             return f"port code {r['port'] or 'blank'} not in the allowed list"
         return None
-    if r["is_cn"] and r["buyer_gstin"]:
-        return "B2B credit note: CA to report in table 9B"
     intra = r["supplier_gstin"][:2] == r["place"]
     if intra and r["igst"] != 0:
         return "intrastate sale carries IGST instead of CGST/SGST"
@@ -141,43 +150,75 @@ def _blank_bucket() -> dict:
             "cess": Decimal("0"), "qty": 0, "invoice_count": 0, "credit_note_count": 0}
 
 
+def is_b2cl(r: dict, threshold: Decimal) -> bool:
+    return (r["channel"] != "export" and not r["buyer_gstin"] and not r["is_note"]
+            and r["supplier_gstin"][:2] != r["place"] and r["value"] > threshold)
+
+
 def build_gstr1(valid: list[dict], exceptions: list[dict], rules: dict) -> dict:
     threshold = money(rules["b2c_large_threshold_inr"])
-    b2b, b2cl, exports = [], [], []
+    by_no = {r["invoice_no"]: r for r in valid}
+    b2b, b2cl, exports, notes = [], [], [], []
     b2cs: dict[tuple, dict] = {}
     hsn: dict[str, dict] = {}
-    for r in valid:
-        line = {"invoice_no": r["invoice_no"], "invoice_date": r["invoice_date"], "channel": r["channel"],
+
+    def line_of(r):
+        return {"invoice_no": r["invoice_no"], "invoice_date": r["invoice_date"], "channel": r["channel"],
                 "place_of_supply": r["place"], "rate": r["rate"], "hsn": r["hsn"], "qty": r["qty"],
                 "taxable": r["taxable"], "cgst": r["cgst"], "sgst": r["sgst"], "igst": r["igst"], "cess": r["cess"]}
+
+    for r in valid:
+        line = line_of(r)
         if r["channel"] == "export":
-            exports.append({**line, "gst_mode": r["gst_mode"], "shipping_bill_no": r["sb_no"],
-                            "shipping_bill_date": r["sb_date"], "port_code": r["port"]})
+            if r["is_note"]:
+                notes.append({**line, "note_type": r["note"], "scope": "export", "original_invoice_no": r["original"]})
+            else:
+                exports.append({**line, "gst_mode": r["gst_mode"], "shipping_bill_no": r["sb_no"],
+                                "shipping_bill_date": r["sb_date"], "port_code": r["port"]})
         elif r["buyer_gstin"]:
-            b2b.append({**line, "buyer_gstin": r["buyer_gstin"]})
-        else:
-            interstate = r["supplier_gstin"][:2] != r["place"]
-            if interstate and not r["is_cn"] and r["value"] > threshold:
-                b2cl.append({**line, "invoice_value": r["value"]})
+            if r["is_note"]:
+                notes.append({**line, "note_type": r["note"], "scope": "b2b", "buyer_gstin": r["buyer_gstin"],
+                              "original_invoice_no": r["original"]})
+            else:
+                b2b.append({**line, "buyer_gstin": r["buyer_gstin"]})
+        elif r["is_note"]:
+            orig = by_no.get(r["original"])
+            if orig is None:
+                exceptions.append({"invoice_no": r["invoice_no"], "channel": r["channel"],
+                                   "reason": "B2C note original not found among this period's valid rows: CA to route",
+                                   "taxable_inr": r["taxable"]})
+                continue
+            if is_b2cl(orig, threshold):
+                notes.append({**line, "note_type": r["note"], "scope": "b2cl", "original_invoice_no": r["original"]})
             else:
                 bucket = b2cs.setdefault((r["place"], r["rate"]), _blank_bucket())
                 for k in ("taxable", "cgst", "sgst", "igst", "cess"):
                     bucket[k] += r[k]
                 bucket["qty"] += r["qty"]
-                bucket["credit_note_count" if r["is_cn"] else "invoice_count"] += 1
+                bucket["credit_note_count" if r["note"] == "credit" else "invoice_count"] += 1
+        elif is_b2cl(r, threshold):
+            b2cl.append({**line, "invoice_value": r["value"]})
+        else:
+            bucket = b2cs.setdefault((r["place"], r["rate"]), _blank_bucket())
+            for k in ("taxable", "cgst", "sgst", "igst", "cess"):
+                bucket[k] += r[k]
+            bucket["qty"] += r["qty"]
+            bucket["invoice_count"] += 1
         h = hsn.setdefault(r["hsn"], _blank_bucket())
         for k in ("taxable", "cgst", "sgst", "igst", "cess"):
             h[k] += r[k]
         h["qty"] += r["qty"]
         h["invoice_count"] += 1
-    table7 = [{"place_of_supply": p, "rate": rate, **{k: v for k, v in b.items()}} for (p, rate), b in sorted(b2cs.items())]
+    table7 = [{"place_of_supply": p, "rate": rate, **b} for (p, rate), b in sorted(b2cs.items())]
     table12 = [{"hsn": code, **b} for code, b in sorted(hsn.items())]
     totals = {
         "table4_b2b": _sum(b2b), "table5_b2c_large": _sum(b2cl), "table7_b2c_small": _sum(table7),
         "table6a_exports": _sum(exports),
+        "table9b_domestic": _sum([n for n in notes if n["scope"] != "export"]),
+        "table9b_export": _sum([n for n in notes if n["scope"] == "export"]),
     }
     return {"period": None, "tables": {"4_b2b": b2b, "5_b2c_large": b2cl, "6a_exports": exports,
-                                       "7_b2c_small": table7, "12_hsn": table12},
+                                       "7_b2c_small": table7, "9b_credit_debit_notes": notes, "12_hsn": table12},
             "exceptions_excluded": exceptions, "totals": totals}
 
 
@@ -190,26 +231,48 @@ def _sum(rows: list[dict]) -> dict:
 
 
 def build_tcs(valid: list[dict], statement: list[dict], rules: dict) -> dict:
+    """Section 52 TCS. Expected heads: IGST on inter-state marketplace net taxable; CGST and SGST (half each) on
+    intra-state. A statement row is credited to the cash ledger only when every head reconciles within tolerance."""
     rate = Decimal(rules["tcs_rate_pct"]) / Decimal("100")
     tol = money(rules["variance_tolerance_inr"])
     channels = set(rules["tcs_marketplace_channels"])
     net: dict[tuple, Decimal] = {}
     for r in valid:
         if r["channel"] in channels:
-            key = (r["supplier_gstin"], r["channel"])
+            key = (r["supplier_gstin"], r["channel"], r["supplier_gstin"][:2] != r["place"])
             net[key] = net.get(key, Decimal("0")) + r["taxable"]
-    stated = {(s["supplier_gstin"].strip(), s["channel"].strip()): num(s["tcs_amount"]) for s in statement}
+    stated: dict[tuple, dict] = {}
+    for s_row in statement:
+        key = (s_row["supplier_gstin"].strip(), s_row["channel"].strip())
+        stated[key] = {"igst": num(s_row["igst_tcs_inr"]), "cgst": num(s_row["cgst_tcs_inr"]), "sgst": num(s_row["sgst_tcs_inr"])}
+    accepted = {h: Decimal("0") for h in H3}
     rows, total_exp, total_stated = [], Decimal("0"), Decimal("0")
-    for key in sorted(set(net) | set(stated)):
-        expected = money(net.get(key, Decimal("0")) * rate)
-        got = stated.get(key, Decimal("0"))
-        variance = money(got - expected)
-        total_exp += expected
-        total_stated += got
-        rows.append({"supplier_gstin": key[0], "channel": key[1], "net_taxable_inr": money(net.get(key, 0)),
-                     "tcs_expected_inr": expected, "tcs_per_statement_inr": got, "variance_inr": variance,
-                     "status": "OK" if abs(variance) <= tol else "REVIEW"})
-    return {"rows": rows, "total_expected_inr": money(total_exp), "total_per_statement_inr": money(total_stated)}
+    keys = sorted({(k[0], k[1]) for k in net} | set(stated))
+    for sup, ch in keys:
+        inter = money(net.get((sup, ch, True), Decimal("0")))
+        intra = money(net.get((sup, ch, False), Decimal("0")))
+        expected = {"igst": money(inter * rate)}
+        intra_total = money(intra * rate)
+        expected["cgst"] = money(intra_total / 2)
+        expected["sgst"] = money(intra_total - expected["cgst"])
+        got = stated.get((sup, ch), {h: Decimal("0") for h in H3})
+        variance = {h: money(got[h] - expected[h]) for h in H3}
+        ok = all(abs(v) <= tol for v in variance.values())
+        if ok:
+            for h in H3:
+                accepted[h] += got[h]
+        total_exp += sum(expected.values())
+        total_stated += sum(got.values())
+        rows.append({"supplier_gstin": sup, "channel": ch,
+                     "net_taxable_inter_inr": inter, "net_taxable_intra_inr": intra,
+                     "expected_igst_inr": expected["igst"], "expected_cgst_inr": expected["cgst"],
+                     "expected_sgst_inr": expected["sgst"],
+                     "statement_igst_inr": got["igst"], "statement_cgst_inr": got["cgst"], "statement_sgst_inr": got["sgst"],
+                     "variance_igst_inr": variance["igst"], "variance_cgst_inr": variance["cgst"],
+                     "variance_sgst_inr": variance["sgst"],
+                     "status": "OK" if ok else "REVIEW", "credit_accepted": ok})
+    return {"rows": rows, "accepted_credits_by_head": {h: money(accepted[h]) for h in H3},
+            "total_expected_inr": money(total_exp), "total_per_statement_inr": money(total_stated)}
 
 
 # ---------- GSTR-1A ----------
@@ -220,42 +283,47 @@ def _invoice_view(r: dict) -> dict:
 
 
 def build_gstr1a(all_rows: list[dict], snapshot: dict | None) -> dict:
+    zero = {h: "0.00" for h in H3}
     if snapshot is None:
         return {"gstr1a_required": False, "reason": "no GSTR-1 snapshot for this period", "deltas": [],
-                "tax_delta_inr": {h: "0.00" for h in ("igst", "cgst", "sgst")}}
+                "tax_delta_inr": dict(zero), "tax_delta_by_scope": {"domestic": dict(zero), "export": dict(zero)}}
     filed = {i["invoice_no"]: i for i in snapshot.get("invoices", [])}
     current = {r["invoice_no"]: r for r in all_rows}
     deltas = []
-    tax_delta = {h: Decimal("0") for h in ("igst", "cgst", "sgst")}
+    by_scope = {sc: {h: Decimal("0") for h in H3} for sc in ("domestic", "export")}
 
-    def add(kind, inv, field, was, now):
+    def add(kind, inv, field, was, now, scope):
         deltas.append({"invoice_no": inv, "delta_type": kind, "field": field, "filed_value": was, "current_value": now,
-                       "action": "CA_REVIEW"})
+                       "scope": scope, "action": "CA_REVIEW"})
 
     for inv, r in current.items():
+        scope = "export" if r["channel"] == "export" else "domestic"
         if inv not in filed:
-            add("LATE_CREDIT_NOTE" if r["is_cn"] else "MISSED_INVOICE", inv, "invoice", "absent", "present")
-            for h in ("igst", "cgst", "sgst"):
-                tax_delta[h] += r[h]
+            add("LATE_CREDIT_NOTE" if r["is_cn"] else "MISSED_INVOICE", inv, "invoice", "absent", "present", scope)
+            for h in H3:
+                by_scope[scope][h] += r[h]
             continue
         f = filed[inv]
         cur = _invoice_view(r)
         if cur["buyer_gstin"] != f["buyer_gstin"]:
-            add("REVISED_B2B_GSTIN", inv, "buyer_gstin", f["buyer_gstin"], cur["buyer_gstin"])
+            add("REVISED_B2B_GSTIN", inv, "buyer_gstin", f["buyer_gstin"], cur["buyer_gstin"], scope)
         if cur["shipping_bill_no"] != f.get("shipping_bill_no", ""):
-            add("SHIPPING_BILL_UPDATE", inv, "shipping_bill_no", f.get("shipping_bill_no", ""), cur["shipping_bill_no"])
+            add("SHIPPING_BILL_UPDATE", inv, "shipping_bill_no", f.get("shipping_bill_no", ""), cur["shipping_bill_no"], scope)
         for field in ("taxable_value", "cgst", "sgst", "igst"):
             if Decimal(cur[field]) != Decimal(f[field]):
-                add("VALUE_CHANGE", inv, field, f[field], cur[field])
-        for h in ("igst", "cgst", "sgst"):
-            tax_delta[h] += Decimal(cur[h]) - Decimal(f[h])
+                add("VALUE_CHANGE", inv, field, f[field], cur[field], scope)
+        for h in H3:
+            by_scope[scope][h] += Decimal(cur[h]) - Decimal(f[h])
     for inv, f in filed.items():
         if inv not in current:
-            add("REMOVED_FROM_LEDGER", inv, "invoice", "present", "absent")
-            for h in ("igst", "cgst", "sgst"):
-                tax_delta[h] -= Decimal(f[h])
+            scope = "export" if f.get("channel") == "export" else "domestic"
+            add("REMOVED_FROM_LEDGER", inv, "invoice", "present", "absent", scope)
+            for h in H3:
+                by_scope[scope][h] -= Decimal(f[h])
+    total = {h: money(by_scope["domestic"][h] + by_scope["export"][h]) for h in H3}
     return {"gstr1a_required": bool(deltas), "reason": "deltas found" if deltas else "zero deltas",
-            "deltas": deltas, "tax_delta_inr": {h: str(money(v)) for h, v in tax_delta.items()}}
+            "deltas": deltas, "tax_delta_inr": {h: str(total[h]) for h in H3},
+            "tax_delta_by_scope": {sc: {h: str(money(v)) for h, v in by_scope[sc].items()} for sc in by_scope}}
 
 
 # ---------- GSTR-2B + ICEGATE BoE ITC ----------
@@ -327,69 +395,80 @@ def build_itc_recon(purchases: list[dict], gstr2b: dict, boes: list[dict], rules
 
 
 # ---------- GSTR-3B ----------
-def settle(liability: dict, itc: dict) -> dict:
-    """Simplified offset order. Same-head first; then IGST liability from CGST and SGST credit;
-    then CGST and SGST liability from IGST credit. CA to confirm against the statute before any payment."""
-    rem_l = {h: money(liability.get(h, 0)) for h in ("igst", "cgst", "sgst")}
-    rem_i = {h: money(itc.get(h, 0)) for h in ("igst", "cgst", "sgst")}
-    used = {h: Decimal("0") for h in ("igst", "cgst", "sgst")}
+def settle(liability: dict, credits: dict) -> dict:
+    """Statutory offset order (Sec 49(5), 49A, 49B, Rule 88A). CGST and SGST never offset each other.
+    1. IGST credit: IGST liability, then CGST liability, then SGST liability.
+    2. CGST credit: CGST liability, then IGST liability.
+    3. SGST/UTGST credit: SGST liability, then IGST liability.
+    Each step only runs when the earlier steps are exhausted for that credit."""
+    left = {h: money(liability.get(h, 0)) for h in H3}
+    avail = {h: money(credits.get(h, 0)) for h in H3}
+    used = {h: Decimal("0") for h in H3}
+    trail = []
 
-    def apply(lh, ih):
-        amount = min(rem_l[lh], rem_i[ih])
+    def pay(liab_head: str, credit_head: str) -> None:
+        amount = min(left[liab_head], avail[credit_head])
         if amount > 0:
-            rem_l[lh] -= amount
-            rem_i[ih] -= amount
-            used[lh] += amount
-        return amount
+            left[liab_head] -= amount
+            avail[credit_head] -= amount
+            used[liab_head] += amount
+            trail.append({"liability": liab_head, "credit": credit_head, "amount": str(money(amount))})
 
-    for h in ("igst", "cgst", "sgst"):
-        apply(h, h)
-    apply("igst", "cgst")
-    apply("igst", "sgst")
-    apply("cgst", "igst")
-    apply("sgst", "igst")
-    return {"remaining_liability": rem_l, "itc_used": used, "remaining_itc": rem_i}
+    pay("igst", "igst")
+    pay("cgst", "igst")
+    pay("sgst", "igst")
+    pay("cgst", "cgst")
+    pay("igst", "cgst")
+    pay("sgst", "sgst")
+    pay("igst", "sgst")
+    return {"remaining_liability": left, "itc_used": used, "remaining_credit": avail, "trail": trail}
 
 
-def build_gstr3b(gstr1: dict, deltas: dict, itc_recon: dict, cash_ledger: dict, tcs: dict) -> dict:
-    outward_t = gstr1["totals"]
-    liab = {}
-    for h in ("igst", "cgst", "sgst"):
-        liab[h] = money(sum(gstr1["totals"][t][h] for t in ("table4_b2b", "table5_b2c_large", "table7_b2c_small",
-                                                            "table6a_exports")) + Decimal(deltas["tax_delta_inr"][h]))
-    liab["cess"] = money(sum(gstr1["totals"][t]["cess"] for t in ("table4_b2b", "table5_b2c_large", "table7_b2c_small")))
+def build_gstr3b(gstr1: dict, deltas: dict, itc_recon: dict, ledger: dict, tcs: dict) -> dict:
+    t = gstr1["totals"]
+    dom = {h: money(sum(t[k][h] for k in DOMESTIC_KEYS)) for h in HEADS}
+    exp = {h: money(sum(t[k][h] for k in EXPORT_KEYS)) for h in HEADS}
+    for h in H3:
+        dom[h] = money(dom[h] + Decimal(deltas["tax_delta_by_scope"]["domestic"][h]))
+        exp[h] = money(exp[h] + Decimal(deltas["tax_delta_by_scope"]["export"][h]))
+    liab = {h: money(dom[h] + exp[h]) for h in HEADS}
     eligible = itc_recon["eligible_itc_inr"]
-    s = settle(liab, eligible)
-    ledger = {h: money(cash_ledger.get(h, 0)) for h in HEADS}
-    tcs_head = cash_ledger.get("tcs_claimed_head", "IGST").lower()
-    tcs_claimed = money(cash_ledger.get("tcs_claimed_inr", 0))
-    ledger[tcs_head] += tcs_claimed
+    itc_pass = settle(liab, eligible)
+    cash_balances = {h: money(ledger.get(h, 0)) for h in HEADS}
+    cash_credits = {h: money(cash_balances[h] + tcs["accepted_credits_by_head"][h]) for h in H3}
+    cash_pass = settle(itc_pass["remaining_liability"], cash_credits)
     per_head, payable_total = {}, Decimal("0")
-    for h in ("igst", "cgst", "sgst"):
-        cash_used = min(s["remaining_liability"][h], ledger[h])
-        payable = money(s["remaining_liability"][h] - cash_used)
+    for h in H3:
+        payable = money(cash_pass["remaining_liability"][h])
         payable_total += payable
-        per_head[h.upper()] = {"liability": liab[h], "itc_used": money(s["itc_used"][h]),
-                               "cash_ledger_used": money(cash_used), "payable_cash": payable}
-    cess_payable = money(liab["cess"] - min(liab["cess"], ledger["cess"]))
-    per_head["CESS"] = {"liability": liab["cess"], "itc_used": Decimal("0"), "cash_ledger_used": Decimal("0"),
-                        "payable_cash": cess_payable}
+        per_head[h.upper()] = {"liability": liab[h], "itc_used": money(itc_pass["itc_used"][h]),
+                               "cash_ledger_used": money(cash_pass["itc_used"][h]), "payable_cash": payable}
+    cess_payable = money(liab["cess"] - min(liab["cess"], cash_balances["cess"]))
+    per_head["CESS"] = {"liability": liab["cess"], "itc_used": Decimal("0"),
+                        "cash_ledger_used": money(min(liab["cess"], cash_balances["cess"])), "payable_cash": cess_payable}
     payable_total += cess_payable
-    notes = ["Interest, late fee and TDS-style reversals are not computed.",
-             "TCS (Section 52) is credited to the cash ledger under the head in gst_rules.json; CA to confirm the head.",
-             "Table 3.1(b) carries zero-rated exports; exports with IGST paid are included in liability. CA to confirm table placement.",
-             "ITC shown is only MATCHED_ELIGIBLE. MISSING_IN_2B and AMOUNT_MISMATCH rows are held and not claimed."]
-    if tcs["total_expected_inr"] != tcs_claimed:
-        notes.append(f"TCS claimed in cash ledger ({tcs_claimed}) differs from expected ({tcs['total_expected_inr']}): review")
+    notes = [
+        "Interest, late fee and any waiver for past periods are not computed. CA to confirm.",
+        "Offset order follows Sec 49(5) and Rule 88A. The cash ledger uses the same order after ITC. CA to confirm.",
+        "Table 3.1(a) carries domestic outward tax. Table 3.1(b) carries zero-rated exports, WPAY and WOPAY, with IGST paid.",
+        "Credit notes: B2B, export and B2CL notes go to Table 9B. B2CS notes are netted in Table 7.",
+        "TCS credits to the cash ledger under the heads in the TCS statement, only for rows that reconcile. REVIEW rows are not credited.",
+        "ITC shown is only MATCHED_ELIGIBLE. MISSING_IN_2B and AMOUNT_MISMATCH rows are held and not claimed.",
+    ]
+    review = [r["supplier_gstin"] + "/" + r["channel"] for r in tcs["rows"] if not r["credit_accepted"]]
+    if review:
+        notes.append(f"TCS rows held for review (not credited): {', '.join(review)}")
     return {
-        "table_3_1": {"a_domestic_outward_taxable": money(outward_t["table4_b2b"]["taxable"] + outward_t["table5_b2c_large"]["taxable"]
-                                                          + outward_t["table7_b2c_small"]["taxable"]),
-                      "a_tax": {h: liab[h] for h in ("igst", "cgst", "sgst", "cess")},
-                      "b_zero_rated_exports_taxable": money(outward_t["table6a_exports"]["taxable"])},
+        "table_3_1": {"a_domestic_outward_taxable": money(sum(t[k]["taxable"] for k in DOMESTIC_KEYS)),
+                      "a_tax": {h: dom[h] for h in HEADS},
+                      "b_zero_rated_exports_taxable": money(sum(t[k]["taxable"] for k in EXPORT_KEYS)),
+                      "b_tax": {h: exp[h] for h in HEADS}},
         "table_4": {"a_itc_available_eligible": eligible, "b_ineligible_17_5": {"tax_inr": itc_recon["blocked_17_5_inr"]},
                     "held_not_claimed_tax_inr": itc_recon["held_tax_inr"]},
-        "table_6_1": {"per_head": per_head, "total_pmt06_payable_inr": money(payable_total)},
-        "gstr1a_deltas_applied": deltas["tax_delta_inr"], "notes": notes,
+        "table_6_1": {"per_head": per_head, "total_pmt06_payable_inr": money(payable_total),
+                      "offset_trail": {"itc": itc_pass["trail"], "cash_ledger": cash_pass["trail"]}},
+        "gstr1a_deltas_applied": deltas["tax_delta_inr"], "gstr1a_deltas_by_scope": deltas["tax_delta_by_scope"],
+        "notes": notes,
     }
 
 
@@ -399,6 +478,7 @@ def render_md(period: str, gstr3b: dict) -> str:
               f"- (b) zero-rated exports taxable value: {gstr3b['table_3_1']['b_zero_rated_exports_taxable']}",
               f"- Liability: IGST {gstr3b['table_3_1']['a_tax']['igst']}, CGST {gstr3b['table_3_1']['a_tax']['cgst']}, "
               f"SGST {gstr3b['table_3_1']['a_tax']['sgst']}, Cess {gstr3b['table_3_1']['a_tax']['cess']}", "",
+              f"- (b) zero-rated exports tax paid (WPAY): IGST {gstr3b['table_3_1']['b_tax']['igst']}", "",
               "## Table 4 (ITC)", "", f"- 4(A) eligible: {gstr3b['table_4']['a_itc_available_eligible']}",
               f"- 4(B) ineligible under 17(5): {gstr3b['table_4']['b_ineligible_17_5']['tax_inr']}",
               f"- Held, not claimed: {gstr3b['table_4']['held_not_claimed_tax_inr']}", "",
@@ -472,8 +552,8 @@ def run_period(period: str, *, input_dir: Path, import_dir: Path, snapshot_dir: 
     gstr2b = json.loads((input_dir / f"gstr2b_{period}.json").read_text(encoding="utf-8"))
     boes = load_import_boes(import_dir, period)
     itc = build_itc_recon(purchases, gstr2b, boes, rules)
-    cash = json.loads((input_dir / f"cash_ledger_{period}.json").read_text(encoding="utf-8"))
-    gstr3b = build_gstr3b(gstr1, amend, itc, cash, tcs)
+    ledger = json.loads((input_dir / f"cash_ledger_{period}.json").read_text(encoding="utf-8"))
+    gstr3b = build_gstr3b(gstr1, amend, itc, ledger, tcs)
 
     output_dir.mkdir(parents=True, exist_ok=True)
     head = {"period": period, "status": STATUS, "ca_verified": False, "warning": CA_WARNING,

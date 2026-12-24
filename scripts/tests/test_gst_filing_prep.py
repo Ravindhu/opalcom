@@ -1,6 +1,7 @@
 """GST filing packet: GSTR-1 tables and TCS, GSTR-1A deltas, GSTR-2B + BoE ITC matching, GSTR-3B payable, D9 enforcement."""
 import copy
 import csv
+import itertools
 import json
 import sys
 import tempfile
@@ -76,18 +77,20 @@ class Gstr1Tests(unittest.TestCase):
         self.assertTrue(all(r["status"] == "OK" for r in tcs["rows"]))
 
     def test_tcs_variance_over_tolerance_is_flagged(self):
-        stmt = [{"supplier_gstin": "33AAAAA0000A1Z5", "channel": "marketplace_flipkart", "tcs_amount": "70.00"}]
+        stmt = [{"supplier_gstin": "33AAAAA0000A1Z5", "channel": "marketplace_flipkart",
+                 "igst_tcs_inr": "70.00", "cgst_tcs_inr": "0", "sgst_tcs_inr": "0"}]
         tcs = g.build_tcs(self.valid, stmt, RULES)
         flk = [r for r in tcs["rows"] if r["channel"] == "marketplace_flipkart"][0]
-        self.assertEqual((flk["tcs_expected_inr"], flk["variance_inr"], flk["status"]), (Decimal("75.00"), Decimal("-5.00"), "REVIEW"))
+        self.assertEqual((flk["expected_igst_inr"], flk["variance_igst_inr"], flk["status"]), (Decimal("75.00"), Decimal("-5.00"), "REVIEW"))
+        self.assertFalse(flk["credit_accepted"])
 
-    def test_sale_exceptions_for_tax_split_and_port_and_b2b_credit_note(self):
+    def test_sale_exceptions_for_tax_split_and_port(self):
         self.assertIn("IGST", g.sale_exception(sale(place_of_supply="33", igst="18.00", cgst="0", sgst="0"), RULES))
         self.assertIn("CGST", g.sale_exception(sale(place_of_supply="27", cgst="9", sgst="9", igst="0"), RULES))
         self.assertIn("port", g.sale_exception(sale(channel="export", place_of_supply="96", gst_mode="WITH_IGST", igst="10",
                                                     shipping_bill_no="1", shipping_bill_date="2026-12-01", port_code="XXXX"), RULES))
-        self.assertIn("B2B credit note", g.sale_exception(sale(buyer_gstin="29BBBBB1111B1Z6", is_credit_note="yes",
-                                                               place_of_supply="29", igst="18", cgst="0", sgst="0"), RULES))
+        self.assertIsNone(g.sale_exception(sale(buyer_gstin="29BBBBB1111B1Z6", is_credit_note="yes",
+                                                place_of_supply="29", igst="18", cgst="0", sgst="0"), RULES))  # routes to 9B
 
     def test_b2c_large_threshold_is_strict(self):
         at = sale(place_of_supply="27", igst="18", cgst="0", sgst="0", taxable_value="100", invoice_value="250000.00", channel="webshop")
@@ -189,7 +192,7 @@ class Gstr3bTests(unittest.TestCase):
         s2 = g.settle({"igst": Decimal("0"), "cgst": Decimal("50"), "sgst": Decimal("0")},
                       {"igst": Decimal("80"), "cgst": Decimal("0"), "sgst": Decimal("0")})
         self.assertEqual(s2["remaining_liability"]["cgst"], Decimal("0"))  # IGST credit may pay CGST
-        self.assertEqual(s2["remaining_itc"]["igst"], Decimal("30"))
+        self.assertEqual(s2["remaining_credit"]["igst"], Decimal("30"))
 
     def test_sgst_credit_cannot_pay_cgst(self):
         s = g.settle({"igst": Decimal("0"), "cgst": Decimal("50"), "sgst": Decimal("0")},
@@ -203,11 +206,14 @@ class Gstr3bTests(unittest.TestCase):
         b = res["gstr3b"]["table_6_1"]
         self.assertEqual(str(b["per_head"]["IGST"]["liability"]), "78342.71")
         self.assertEqual(str(b["per_head"]["IGST"]["itc_used"]), "8201.00")
-        self.assertEqual(str(b["per_head"]["IGST"]["cash_ledger_used"]), "355.00")  # TCS claimed under IGST head
-        self.assertEqual(str(b["per_head"]["IGST"]["payable_cash"]), "69786.71")
-        self.assertEqual(str(b["per_head"]["CGST"]["payable_cash"]), "4500.00")
+        self.assertEqual(str(b["per_head"]["IGST"]["cash_ledger_used"]), "255.00")  # TCS IGST credits from the statement
+        self.assertEqual(str(b["per_head"]["IGST"]["payable_cash"]), "69886.71")
+        self.assertEqual(str(b["per_head"]["CGST"]["cash_ledger_used"]), "50.00")   # TCS CGST credit from the statement
+        self.assertEqual(str(b["per_head"]["CGST"]["payable_cash"]), "4450.00")
+        self.assertEqual(str(b["per_head"]["SGST"]["cash_ledger_used"]), "50.00")
+        self.assertEqual(str(b["per_head"]["SGST"]["payable_cash"]), "4450.00")
         self.assertEqual(str(b["total_pmt06_payable_inr"]), "78786.71")
-        self.assertTrue(any("differs" in n or "TCS" in n for n in res["gstr3b"]["notes"]))
+        self.assertFalse(any("held for review" in n for n in res["gstr3b"]["notes"]))
 
 
 class D9AndPathTests(unittest.TestCase):
@@ -256,5 +262,251 @@ class D9AndPathTests(unittest.TestCase):
         self.assertTrue(g.RULES_PATH.is_relative_to(g.REPO_ROOT))
 
 
+def _zero_itc() -> dict:
+    z = {h: Decimal("0") for h in ("igst", "cgst", "sgst")}
+    return {"eligible_itc_inr": z, "blocked_17_5_inr": Decimal("0"), "held_tax_inr": Decimal("0")}
+
+
+def _fixture_run() -> dict:
+    with tempfile.TemporaryDirectory() as t:
+        return g.run_period(PERIOD, input_dir=g.FIXTURE_DIR, import_dir=g.FIXTURE_DIR, snapshot_dir=Path(t) / "none",
+                            output_dir=Path(t) / "packet", rules=RULES)
+
+
+ZERO3 = {"igst": "0.00", "cgst": "0.00", "sgst": "0.00"}
+
+
+class OffsetOrderTests(unittest.TestCase):
+    def _liab(self, **kw):
+        return {h: Decimal(str(kw.get(h, "0"))) for h in ("igst", "cgst", "sgst")}
+
+    def test_igst_credit_exhausts_igst_liability_first(self):
+        s = g.settle(self._liab(igst="100"), {"igst": Decimal("60"), "cgst": Decimal("50"), "sgst": Decimal("0")})
+        self.assertEqual(s["trail"][0], {"liability": "igst", "credit": "igst", "amount": "60.00"})
+        self.assertEqual(s["trail"][1], {"liability": "igst", "credit": "cgst", "amount": "40.00"})
+        self.assertEqual(s["remaining_liability"]["igst"], Decimal("0"))
+        self.assertEqual(s["remaining_credit"]["cgst"], Decimal("10"))
+
+    def test_igst_credit_used_on_cgst_before_cgst_credit(self):
+        s = g.settle(self._liab(cgst="50"), {"igst": Decimal("30"), "cgst": Decimal("40"), "sgst": Decimal("0")})
+        self.assertEqual(s["trail"][0]["credit"], "igst")
+        self.assertEqual(s["remaining_liability"]["cgst"], Decimal("0"))
+        self.assertEqual(s["remaining_credit"]["igst"], Decimal("0"))
+        self.assertEqual(s["remaining_credit"]["cgst"], Decimal("20"))
+
+    def test_igst_credit_on_cgst_liability_leaves_cgst_credit_for_later(self):
+        s = g.settle(self._liab(cgst="50"), {"igst": Decimal("100"), "cgst": Decimal("20"), "sgst": Decimal("0")})
+        # IGST credit is applied to CGST liability before the CGST credit (Rule 88A order)
+        self.assertEqual(s["trail"][0], {"liability": "cgst", "credit": "igst", "amount": "50.00"})
+        self.assertEqual(s["remaining_liability"]["cgst"], Decimal("0"))
+        self.assertEqual(s["remaining_credit"]["igst"], Decimal("50"))
+        self.assertEqual(s["remaining_credit"]["cgst"], Decimal("20"))
+
+    def test_sgst_credit_on_sgst_liability_with_igst_fallback(self):
+        s = g.settle(self._liab(sgst="50"), {"igst": Decimal("0"), "cgst": Decimal("0"), "sgst": Decimal("20")})
+        self.assertEqual(s["remaining_liability"]["sgst"], Decimal("30"))
+        self.assertEqual(s["remaining_credit"]["sgst"], Decimal("0"))
+
+    def test_igst_fallback_pays_sgst_when_no_igst_liability(self):
+        s = g.settle(self._liab(sgst="50"), {"igst": Decimal("100"), "cgst": Decimal("0"), "sgst": Decimal("0")})
+        self.assertEqual(s["remaining_liability"]["sgst"], Decimal("0"))
+        self.assertEqual(s["remaining_credit"]["igst"], Decimal("50"))
+
+    def test_igst_credit_remaining_is_zero_while_cgst_or_sgst_liability_remains(self):
+        s = g.settle(self._liab(cgst="500"), {"igst": Decimal("100"), "cgst": Decimal("0"), "sgst": Decimal("0")})
+        self.assertEqual(s["remaining_liability"]["cgst"], Decimal("400"))
+        self.assertEqual(s["remaining_credit"]["igst"], Decimal("0"))
+
+    def test_cgst_credit_never_pays_sgst_liability(self):
+        s = g.settle(self._liab(sgst="50"), {"igst": Decimal("0"), "cgst": Decimal("80"), "sgst": Decimal("0")})
+        self.assertEqual(s["remaining_liability"]["sgst"], Decimal("50"))
+        self.assertEqual(s["remaining_credit"]["cgst"], Decimal("80"))
+
+    def test_sgst_credit_never_pays_cgst_liability(self):
+        s = g.settle(self._liab(cgst="50"), {"igst": Decimal("0"), "cgst": Decimal("0"), "sgst": Decimal("80")})
+        self.assertEqual(s["remaining_liability"]["cgst"], Decimal("50"))
+        self.assertEqual(s["remaining_credit"]["sgst"], Decimal("80"))
+
+    def test_no_trail_ever_pairs_cgst_and_sgst(self):
+        values = ("0", "10", "50")
+        for combo in itertools.product(values, repeat=6):
+            liab = self._liab(igst=combo[0], cgst=combo[1], sgst=combo[2])
+            cred = {"igst": Decimal(combo[3]), "cgst": Decimal(combo[4]), "sgst": Decimal(combo[5])}
+            s = g.settle(liab, cred)
+            for step in s["trail"]:
+                self.assertFalse({step["liability"], step["credit"]} == {"cgst", "sgst"}, step)
+                self.assertGreater(Decimal(step["amount"]), 0)
+
+
+class TcsHeadTests(unittest.TestCase):
+    def test_igst_only_flipkart_credits_igst_head(self):
+        valid = [sale(channel="marketplace_flipkart", invoice_no="F-1", place_of_supply="29", taxable_value="15000.00",
+                      igst="2700.00", cgst="0", sgst="0", invoice_value="17700.00")]
+        stmt = [{"supplier_gstin": "33AAAAA0000A1Z5", "channel": "marketplace_flipkart",
+                 "igst_tcs_inr": "75.00", "cgst_tcs_inr": "0", "sgst_tcs_inr": "0"}]
+        tcs = g.build_tcs(valid, stmt, RULES)
+        self.assertEqual(tcs["accepted_credits_by_head"], {"igst": Decimal("75.00"), "cgst": Decimal("0.00"), "sgst": Decimal("0.00")})
+
+    def test_intrastate_tcs_splits_into_cgst_and_sgst_with_rounding(self):
+        valid = [sale(channel="marketplace_amazon", invoice_no="A-1", place_of_supply="33", taxable_value="1001.00",
+                      igst="0", cgst="90.09", sgst="90.09", invoice_value="1182.18")]
+        stmt = [{"supplier_gstin": "33AAAAA0000A1Z5", "channel": "marketplace_amazon",
+                 "igst_tcs_inr": "0", "cgst_tcs_inr": "2.51", "sgst_tcs_inr": "2.50"}]
+        tcs = g.build_tcs(valid, stmt, RULES)
+        row = tcs["rows"][0]
+        self.assertEqual((row["expected_cgst_inr"], row["expected_sgst_inr"]), (Decimal("2.51"), Decimal("2.50")))
+        self.assertEqual(row["status"], "OK")
+        self.assertEqual(tcs["accepted_credits_by_head"]["cgst"], Decimal("2.51"))
+        self.assertEqual(tcs["accepted_credits_by_head"]["sgst"], Decimal("2.50"))
+        self.assertEqual(tcs["accepted_credits_by_head"]["igst"], Decimal("0.00"))
+
+    def test_fixture_mixed_credits_accepted_by_head_total_355(self):
+        rows = [g.normalise_sale(r) for r in g.read_csv(g.FIXTURE_DIR / f"sales_invoices_{PERIOD}.csv")]
+        valid, _ = g.split_sales(rows, RULES)
+        stmt = g.read_csv(g.FIXTURE_DIR / f"tcs_statement_{PERIOD}.csv")
+        tcs = g.build_tcs(valid, stmt, RULES)
+        acc = tcs["accepted_credits_by_head"]
+        self.assertEqual((acc["igst"], acc["cgst"], acc["sgst"]), (Decimal("255.00"), Decimal("50.00"), Decimal("50.00")))
+        self.assertEqual(sum(acc.values()), Decimal("355.00"))
+
+    def test_review_row_is_not_credited_to_any_head(self):
+        valid = [sale(channel="marketplace_flipkart", invoice_no="F-2", place_of_supply="29", taxable_value="15000.00",
+                      igst="2700.00", cgst="0", sgst="0", invoice_value="17700.00")]
+        stmt = [{"supplier_gstin": "33AAAAA0000A1Z5", "channel": "marketplace_flipkart",
+                 "igst_tcs_inr": "70.00", "cgst_tcs_inr": "0", "sgst_tcs_inr": "0"}]
+        tcs = g.build_tcs(valid, stmt, RULES)
+        self.assertEqual(tcs["rows"][0]["status"], "REVIEW")
+        self.assertEqual(tcs["accepted_credits_by_head"]["igst"], Decimal("0.00"))
+
+
+class ExportPlacementTests(unittest.TestCase):
+    def _export(self, mode, igst, invoice_no):
+        return sale(channel="export", invoice_no=invoice_no, place_of_supply="99", gst_mode=mode, taxable_value="10000.00",
+                    cgst="0", sgst="0", igst=igst, invoice_value="11800.00" if igst != "0" else "10000.00",
+                    shipping_bill_no="SB-" + invoice_no, shipping_bill_date="2026-12-02", port_code="INMAA1")
+
+    def test_wpay_and_wopay_aliases_normalise(self):
+        self.assertEqual(sale(gst_mode="wpay")["gst_mode"], "WITH_IGST")
+        self.assertEqual(sale(gst_mode="WOPAY")["gst_mode"], "LUT_ZERO_RATED")
+        self.assertEqual(sale(gst_mode="LUT_ZERO_RATED")["gst_mode"], "LUT_ZERO_RATED")
+
+    def test_wpay_and_wopay_both_route_to_table_6a(self):
+        valid = [self._export("WPAY", "1800.00", "E-W1"), self._export("WOPAY", "0", "E-L1")]
+        for r in valid:
+            self.assertIsNone(g.sale_exception(r, RULES))
+        g1 = g.build_gstr1(valid, [], RULES)
+        self.assertEqual({r["invoice_no"] for r in g1["tables"]["6a_exports"]}, {"E-W1", "E-L1"})
+        self.assertEqual(g1["totals"]["table6a_exports"]["taxable"], Decimal("20000.00"))
+
+    def test_wpay_without_igst_is_an_exception(self):
+        self.assertEqual(g.sale_exception(self._export("WPAY", "0", "E-X1"), RULES), "WPAY export carries no IGST")
+
+    def test_wopay_with_igst_is_an_exception(self):
+        self.assertEqual(g.sale_exception(self._export("WOPAY", "1800.00", "E-X2"), RULES),
+                         "WOPAY (LUT zero-rated) export carries IGST")
+
+    def test_fixture_run_splits_export_tax_into_3_1_b_and_matches_totals(self):
+        t31 = _fixture_run()["gstr3b"]["table_3_1"]
+        self.assertEqual(t31["b_zero_rated_exports_taxable"], Decimal("455360.00"))
+        self.assertEqual(t31["b_tax"]["igst"], Decimal("14400.00"))
+        self.assertEqual(t31["a_domestic_outward_taxable"], Decimal("405237.29"))
+        self.assertEqual(t31["a_tax"]["igst"], Decimal("63942.71"))
+        self.assertEqual(t31["a_tax"]["igst"] + t31["b_tax"]["igst"], Decimal("78342.71"))
+
+
+class Table9BTests(unittest.TestCase):
+    def test_b2b_credit_note_routes_to_9b_not_exception(self):
+        cn = sale(invoice_no="CN-B2B", buyer_gstin="29BBBBB1111B1Z6", is_credit_note="yes", original_invoice_no="B-1",
+                  place_of_supply="29", taxable_value="-1000.00", igst="-180.00", cgst="0", sgst="0", invoice_value="-1180.00")
+        self.assertIsNone(g.sale_exception(cn, RULES))
+        g1 = g.build_gstr1([cn], [], RULES)
+        notes = g1["tables"]["9b_credit_debit_notes"]
+        self.assertEqual([(n["scope"], n["note_type"]) for n in notes], [("b2b", "credit")])
+        self.assertEqual(g1["totals"]["table9b_domestic"]["taxable"], Decimal("-1000.00"))
+
+    def test_b2b_debit_note_is_recorded_as_debit(self):
+        dn = sale(invoice_no="DN-B2B", buyer_gstin="29BBBBB1111B1Z6", note_type="debit", place_of_supply="29",
+                  taxable_value="500.00", igst="90.00", cgst="0", sgst="0", invoice_value="590.00")
+        self.assertEqual(dn["note"], "debit")
+        g1 = g.build_gstr1([dn], [], RULES)
+        self.assertEqual(g1["tables"]["9b_credit_debit_notes"][0]["note_type"], "debit")
+        self.assertEqual(g1["tables"]["9b_credit_debit_notes"][0]["scope"], "b2b")
+
+    def test_export_credit_note_routes_to_9b_export_scope(self):
+        cn = sale(channel="export", invoice_no="CN-EXP", is_credit_note="yes", original_invoice_no="EXP-1",
+                  gst_mode="WPAY", place_of_supply="99", taxable_value="-2000.00", igst="-360.00", cgst="0", sgst="0",
+                  invoice_value="-2360.00")
+        self.assertIsNone(g.sale_exception(cn, RULES))
+        g1 = g.build_gstr1([cn], [], RULES)
+        self.assertEqual(g1["tables"]["9b_credit_debit_notes"][0]["scope"], "export")
+        self.assertEqual(g1["totals"]["table9b_export"]["igst"], Decimal("-360.00"))
+        self.assertEqual(g1["totals"]["table9b_domestic"]["igst"], Decimal("0"))
+
+    def test_b2cl_credit_note_routes_to_9b_b2cl_scope(self):
+        orig = sale(invoice_no="B2CL-1", place_of_supply="29", taxable_value="250000.00", igst="45000.00", cgst="0", sgst="0",
+                    invoice_value="300000.00")
+        cn = sale(invoice_no="CN-B2CL", is_credit_note="yes", original_invoice_no="B2CL-1", place_of_supply="29",
+                  taxable_value="-10000.00", igst="-1800.00", cgst="0", sgst="0", invoice_value="-11800.00")
+        g1 = g.build_gstr1([orig, cn], [], RULES)
+        notes = g1["tables"]["9b_credit_debit_notes"]
+        self.assertEqual([(n["invoice_no"], n["scope"]) for n in notes], [("CN-B2CL", "b2cl")])
+        self.assertEqual([r["invoice_no"] for r in g1["tables"]["5_b2c_large"]], ["B2CL-1"])
+
+    def test_b2cs_credit_note_is_netted_in_table_7_not_9b(self):
+        orig = sale(invoice_no="B2CS-1", place_of_supply="27", taxable_value="4000.00", igst="720.00", cgst="0", sgst="0",
+                    invoice_value="4720.00")
+        cn = sale(invoice_no="CN-B2CS", is_credit_note="yes", original_invoice_no="B2CS-1", place_of_supply="27",
+                  taxable_value="-600.00", igst="-108.00", cgst="0", sgst="0", invoice_value="-708.00")
+        g1 = g.build_gstr1([orig, cn], [], RULES)
+        self.assertEqual(g1["tables"]["9b_credit_debit_notes"], [])
+        row = g1["tables"]["7_b2c_small"][0]
+        self.assertEqual((row["place_of_supply"], row["taxable"], row["igst"]), ("27", Decimal("3400.00"), Decimal("612.00")))
+        self.assertEqual((row["invoice_count"], row["credit_note_count"]), (1, 1))
+
+    def test_b2c_note_with_unknown_original_is_excluded_for_ca(self):
+        cn = sale(invoice_no="CN-ORPHAN", is_credit_note="yes", original_invoice_no="NOPE", place_of_supply="27",
+                  taxable_value="-600.00", igst="-108.00", cgst="0", sgst="0", invoice_value="-708.00")
+        exc = []
+        g1 = g.build_gstr1([cn], exc, RULES)
+        self.assertEqual(g1["tables"]["9b_credit_debit_notes"], [])
+        self.assertTrue(any("CA to route" in e["reason"] for e in g1["exceptions_excluded"]))
+
+    def test_9b_domestic_credit_reduces_table_3_1a_taxable_and_tax(self):
+        cn = sale(invoice_no="CN-B2B", buyer_gstin="29BBBBB1111B1Z6", is_credit_note="yes", original_invoice_no="B-1",
+                  place_of_supply="29", taxable_value="-1000.00", igst="-180.00", cgst="0", sgst="0", invoice_value="-1180.00")
+        g1 = g.build_gstr1([cn], [], RULES)
+        deltas = {"tax_delta_inr": dict(ZERO3), "tax_delta_by_scope": {"domestic": dict(ZERO3), "export": dict(ZERO3)}}
+        tcs = {"rows": [], "accepted_credits_by_head": {h: Decimal("0") for h in ("igst", "cgst", "sgst")}}
+        b = g.build_gstr3b(g1, deltas, _zero_itc(), {}, tcs)
+        self.assertEqual(b["table_3_1"]["a_domestic_outward_taxable"], Decimal("-1000.00"))
+        self.assertEqual(b["table_3_1"]["a_tax"]["igst"], Decimal("-180.00"))
+
+
+class Gstr1aScopeTests(unittest.TestCase):
+    def _rows_and_snapshot(self):
+        rows = [g.normalise_sale(r) for r in g.read_csv(g.FIXTURE_DIR / f"sales_invoices_{PERIOD}.csv")]
+        entries = [dict(g._invoice_view(r), invoice_no=r["invoice_no"], channel=r["channel"]) for r in rows]
+        return rows, entries
+
+    def test_export_change_is_scoped_to_export(self):
+        rows, entries = self._rows_and_snapshot()
+        cur = next(r for r in rows if r["invoice_no"] == "INV-EXP-IGST-01")
+        next(e for e in entries if e["invoice_no"] == "INV-EXP-IGST-01")["igst"] = str(cur["igst"] - Decimal("800"))
+        d = g.build_gstr1a(rows, {"invoices": entries})
+        self.assertEqual(d["tax_delta_by_scope"]["export"]["igst"], "800.00")
+        self.assertEqual(d["tax_delta_by_scope"]["domestic"]["igst"], "0.00")
+        self.assertEqual(d["deltas"][0]["scope"], "export")
+
+    def test_domestic_change_is_scoped_to_domestic(self):
+        rows, entries = self._rows_and_snapshot()
+        cur = next(r for r in rows if r["invoice_no"] == "INV-B2B-001")
+        next(e for e in entries if e["invoice_no"] == "INV-B2B-001")["cgst"] = str(cur["cgst"] - Decimal("50"))
+        d = g.build_gstr1a(rows, {"invoices": entries})
+        self.assertEqual(d["tax_delta_by_scope"]["domestic"]["cgst"], "50.00")
+        self.assertEqual(d["tax_delta_by_scope"]["export"]["cgst"], "0.00")
+        self.assertTrue(all(x["scope"] == "domestic" for x in d["deltas"]))
+
+
 if __name__ == "__main__":
     unittest.main()
+

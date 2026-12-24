@@ -58,13 +58,42 @@ python3 scripts/gst_filing_prep.py --period 2026-12 --dry-run
 - `ca_verified` is written as `false` everywhere. The compiler refuses to write `true`, and it refuses a rules file with
   `ca_verified: true`.
 
+### ITC offset order (Sec 49(5), 49A, 49B, Rule 88A)
+
+Implemented in `settle()`. The same order applies to the ITC step and then to the cash ledger step.
+
+1. IGST credit pays IGST liability first, then CGST liability, then SGST liability.
+2. CGST credit pays CGST liability first, then IGST liability.
+3. SGST/UTGST credit pays SGST liability first, then IGST liability.
+4. CGST and SGST never offset each other, in either direction. Tests check every combination.
+
+Each step runs only on what the earlier steps left over. The trail is written to `gstr3b_draft` under `table_6_1.offset_trail`.
+Ordering is implemented as stated here. The CA confirms it before any payment.
+
+### Export placement and Table 9B
+
+- WPAY (IGST paid) and WOPAY (LUT zero-rated, no IGST) exports both go to GSTR-1 Table 6A and GSTR-3B Table 3.1(b).
+  Neither goes to Table 3.1(a). Mode aliases `WPAY` and `WOPAY` normalise to `WITH_IGST` and `LUT_ZERO_RATED`.
+- A WPAY export with no IGST, or a WOPAY export with IGST, is an exception and is excluded.
+- B2B, export and B2CL credit and debit notes go to GSTR-1 Table 9B, with scope and note type recorded.
+  Domestic Table 9B reduces Table 3.1(a) and export Table 9B reduces Table 3.1(b).
+- B2C small (B2CS) credit notes are netted in Table 7 by place of supply and rate. They do not go to Table 9B.
+- A B2C note whose original invoice is not among the period's valid rows is excluded and flagged for the CA.
+
+### TCS electronic cash ledger heads (Sec 52, Rule 87)
+
+- The TCS statement gives credits under three heads: `igst_tcs_inr`, `cgst_tcs_inr` and `sgst_tcs_inr`.
+- Inter-state marketplace net taxable is expected under IGST. Intra-state net taxable is expected as CGST and SGST, half each,
+  with the SGST taking the rounding remainder.
+- A statement row is credited to the cash ledger under those heads only when every head is within the ₹1.00 tolerance.
+  A row outside tolerance is marked `REVIEW` and is not credited. The packet notes it.
+
 ## Not verified or not built (owner and CA items)
 
 - ERPNext Sales Invoice and Purchase Invoice field names and export shape are unverified. The CSV fixtures define the shape.
 - GSTR-2B portal export shape is unverified. The JSON fixture defines it.
-- The electronic cash ledger head for TCS (`cash_ledger_tcs_head` in `scripts/config/gst_rules.json`) is a CA item.
-- The offset order in `settle()` is simplified. The CA must confirm it against the statute before any payment.
-- Table placement of exports with IGST paid (Table 3.1(b) vs 3.1(a)) is a CA item.
-- Interest, late fee, and table 9B credit note treatment are not computed. Those exceptions are listed for the CA.
+- Interest, late fees, and any waiver for past periods are not computed. CA to confirm.
+- Historical waivers and any statutory change after the rules file was last reviewed are CA items.
 - `scripts/reconcile_settlements.py` is referenced in the source request but does not exist in the repo. Settlement
   reconciliation is not part of this packet.
+- All statutory rates, thresholds and the rules above remain under CA sign-off (D9). `ca_verified` stays `false`.
