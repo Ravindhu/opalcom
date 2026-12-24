@@ -1,0 +1,46 @@
+[
+  {
+    "doctype": "Purchase Invoice",
+    "name": "PINV-0001",
+    "posting_date": "2026-12-04",
+    "supplier_gstin": "29FFFFF0000F1Z9",
+    "is_reverse_charge": 0,
+    "ineligibility_reason": "",
+    "items": [
+      {
+        "item_group": "Packaging",
+        "base_net_amount": "10000.00"
+      }
+    ],
+    "taxes": [
+      {
+        "account_head": "IGST - OPL",
+        "tax_amount": "1800.00"
+      }
+    ]
+  },
+  {
+    "doctype": "Purchase Invoice",
+    "name": "PINV-0002",
+    "posting_date": "2026-12-10",
+    "supplier_gstin": "33JJJJJ0000J1Z4",
+    "is_reverse_charge": 0,
+    "ineligibility_reason": "Ineligible As Per Section 17(5)",
+    "items": [
+      {
+        "item_group": "Motor Vehicle",
+        "base_net_amount": "800000.00"
+      }
+    ],
+    "taxes": [
+      {
+        "account_head": "CGST - OPL",
+        "tax_amount": "72000.00"
+      },
+      {
+        "account_head": "SGST - OPL",
+        "tax_amount": "72000.00"
+      }
+    ]
+  }
+]

@@ -1,0 +1,165 @@
+{
+  "gstin": "33AAAAA0000A1Z5",
+  "fp": "122026",
+  "version": "GST3.0",
+  "hash": "FAKEHASH",
+  "data": {
+    "docdata": {
+      "b2b": [
+        {
+          "ctin": "29FFFFF0000F1Z9",
+          "inv": [
+            {
+              "inum": "SUP-1001",
+              "idt": "04-12-2026",
+              "val": "11800.00",
+              "pos": "29",
+              "rchrg": "N",
+              "inv_typ": "R",
+              "itms": [
+                {
+                  "num": 1,
+                  "itm_det": {
+                    "txval": "10000.00",
+                    "rt": 18,
+                    "iamt": "1800.00",
+                    "camt": "0.00",
+                    "samt": "0.00",
+                    "csamt": "0.00"
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "ctin": "27GGGGG0000G1Z1",
+          "inv": [
+            {
+              "inum": "PKG-220",
+              "idt": "08-12-2026",
+              "val": "10900.00",
+              "pos": "27",
+              "rchrg": "N",
+              "inv_typ": "R",
+              "itms": [
+                {
+                  "num": 1,
+                  "itm_det": {
+                    "txval": "5000.00",
+                    "rt": 18,
+                    "iamt": "0.00",
+                    "camt": "450.00",
+                    "samt": "440.00",
+                    "csamt": "0.00"
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "ctin": "27HHHHH0000H1Z2",
+          "inv": [
+            {
+              "inum": "PKG-221",
+              "idt": "09-12-2026",
+              "val": "11001.00",
+              "pos": "27",
+              "rchrg": "N",
+              "inv_typ": "R",
+              "itms": [
+                {
+                  "num": 1,
+                  "itm_det": {
+                    "txval": "10000.00",
+                    "rt": 10,
+                    "iamt": "1001.00",
+                    "camt": "0.00",
+                    "samt": "0.00",
+                    "csamt": "0.00"
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "cdnr": [
+        {
+          "ctin": "33IIIII0000I1Z3",
+          "nt": [
+            {
+              "ntty": "C",
+              "nt_num": "CN-CHA-9",
+              "nt_dt": "20-12-2026",
+              "val": "1180.00",
+              "itms": [
+                {
+                  "num": 1,
+                  "itm_det": {
+                    "txval": "1000.00",
+                    "rt": 18,
+                    "iamt": "180.00",
+                    "camt": "0.00",
+                    "samt": "0.00",
+                    "csamt": "0.00"
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "ctin": "29FFFFF0000F1Z9",
+          "nt": [
+            {
+              "ntty": "D",
+              "nt_num": "DN-SUP-7",
+              "nt_dt": "21-12-2026",
+              "val": "590.00",
+              "itms": [
+                {
+                  "num": 1,
+                  "itm_det": {
+                    "txval": "500.00",
+                    "rt": 18,
+                    "iamt": "90.00",
+                    "camt": "0.00",
+                    "samt": "0.00",
+                    "csamt": "0.00"
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "impg": [
+        {
+          "boe_num": "BOE-9001",
+          "boe_dt": "09-12-2026",
+          "port_code": "INMAA1",
+          "iamt": "5400.00",
+          "is_amd": "N"
+        }
+      ],
+      "impgsez": [
+        {
+          "boe_num": "BOE-9100",
+          "boe_dt": "10-12-2026",
+          "port_code": "INMAA4",
+          "iamt": "0.00",
+          "is_amd": "N"
+        },
+        {
+          "boe_num": "BOE-9001",
+          "boe_dt": "09-12-2026",
+          "port_code": "INMAA1",
+          "iamt": "5400.00",
+          "is_amd": "Y"
+        }
+      ]
+    }
+  }
+}

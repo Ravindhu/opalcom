@@ -1,0 +1,115 @@
+[
+  {
+    "doctype": "Sales Invoice",
+    "name": "SINV-0001",
+    "posting_date": "2026-12-02",
+    "customer_gstin": "29FFFFF0000F1Z9",
+    "place_of_supply": "29-Karnataka",
+    "gst_category": "Registered Regular",
+    "ecommerce_gstin": "",
+    "is_reverse_charge": 0,
+    "is_return": 0,
+    "company_gstin": "33AAAAA0000A1Z5",
+    "items": [
+      {
+        "gst_hsn_code": "7323",
+        "qty": 2,
+        "base_net_amount": "10000.00",
+        "gst_rate": 18
+      }
+    ],
+    "taxes": [
+      {
+        "account_head": "IGST - OPL",
+        "tax_amount": "1800.00"
+      }
+    ],
+    "grand_total": "11800.00"
+  },
+  {
+    "doctype": "Sales Invoice",
+    "name": "SINV-0002",
+    "posting_date": "2026-12-03",
+    "customer_gstin": "",
+    "place_of_supply": "33-Tamil Nadu",
+    "gst_category": "Unregistered",
+    "ecommerce_gstin": "",
+    "is_reverse_charge": 0,
+    "is_return": 0,
+    "company_gstin": "33AAAAA0000A1Z5",
+    "items": [
+      {
+        "gst_hsn_code": "7323",
+        "qty": 1,
+        "base_net_amount": "1000.00",
+        "gst_rate": 18
+      }
+    ],
+    "taxes": [
+      {
+        "account_head": "CGST - OPL",
+        "tax_amount": "90.00"
+      },
+      {
+        "account_head": "SGST - OPL",
+        "tax_amount": "90.00"
+      }
+    ],
+    "grand_total": "1180.00"
+  },
+  {
+    "doctype": "Sales Invoice",
+    "name": "SINV-0003",
+    "posting_date": "2026-12-04",
+    "customer_gstin": "27GGGGG0000G1Z1",
+    "place_of_supply": "29-Karnataka",
+    "gst_category": "Registered Regular",
+    "ecommerce_gstin": "",
+    "is_reverse_charge": 0,
+    "is_return": 0,
+    "company_gstin": "33AAAAA0000A1Z5",
+    "items": [
+      {
+        "gst_hsn_code": "7323",
+        "qty": 1,
+        "base_net_amount": "5000.00",
+        "gst_rate": 18
+      }
+    ],
+    "taxes": [
+      {
+        "account_head": "IGST - OPL",
+        "tax_amount": "900.00"
+      }
+    ],
+    "grand_total": "5900.00"
+  },
+  {
+    "doctype": "Sales Invoice",
+    "name": "SINV-0004",
+    "posting_date": "2026-12-06",
+    "customer_gstin": "29FFFFF0000F1Z9",
+    "place_of_supply": "29-Karnataka",
+    "gst_category": "Registered Regular",
+    "ecommerce_gstin": "",
+    "is_reverse_charge": 0,
+    "is_return": 1,
+    "return_against": "SINV-0001",
+    "company_gstin": "33AAAAA0000A1Z5",
+    "items": [
+      {
+        "gst_hsn_code": "7323",
+        "qty": -1,
+        "base_net_amount": "1000.00",
+        "gst_rate": 18
+      }
+    ],
+    "taxes": [
+      {
+        "account_head": "IGST - OPL",
+        "tax_amount": "180.00"
+      }
+    ],
+    "grand_total": "1180.00"
+  }
+]

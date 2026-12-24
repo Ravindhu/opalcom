@@ -19,7 +19,10 @@
     "food_beverage_outdoor",
     "club_membership",
     "personal_consumption",
-    "works_contract_immovable"
+    "works_contract_immovable",
+    "section_17_5_ineligible",
+    "ineligible_pos",
+    "ineligible_other"
   ],
   "supplier_state_code": "33",
   "gst_registration_date": "2026-12-07",

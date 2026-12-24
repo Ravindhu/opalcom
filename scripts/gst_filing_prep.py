@@ -20,7 +20,11 @@ from datetime import date
 from decimal import ROUND_HALF_UP, Decimal
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from parse_gstr2b import RECON_CLASS, parse_official  # noqa: E402
+
 REPO_ROOT = Path(__file__).resolve().parents[1]
+COMPANY_PROFILE_PATH = REPO_ROOT / "data" / "company_profile.json"
 FIXTURE_DIR = REPO_ROOT / "scripts" / "tests" / "fixtures" / "gst"
 RULES_PATH = REPO_ROOT / "scripts" / "config" / "gst_rules.json"
 STAGING_ROOT = REPO_ROOT / "data" / "staging_approvals"
@@ -390,6 +394,8 @@ def build_itc_recon(purchases: list[dict], gstr2b: dict, boes: list[dict], rules
     blocked = money(sum(r["blocked_tax"] for r in rows))
     held = money(sum(r["books_igst"] + r["books_cgst"] + r["books_sgst"] for r in rows
                      if r["status"] in ("MISSING_IN_2B", "AMOUNT_MISMATCH")))
+    for row in rows:
+        row["recon_class"] = RECON_CLASS[row["status"]]
     return {"rows": rows, "summary": summary, "eligible_itc_inr": eligible, "blocked_17_5_inr": blocked,
             "held_tax_inr": held}
 
@@ -536,7 +542,7 @@ def render_md(period: str, gstr3b: dict) -> str:
 
 # ---------- filing-figures.md ----------
 def render_filing_figures(period: str, gstr1: dict, amend: dict, itc: dict, gstr3b: dict, rcm: dict,
-                          exceptions: list[dict]) -> str:
+                          exceptions: list[dict], registration_note: str = "") -> str:
     t = gstr1["totals"]
     t31, t4, t61 = gstr3b["table_3_1"], gstr3b["table_4"], gstr3b["table_6_1"]
     L = ["# DRAFT — PENDING CA REVIEW", "", f"> {CA_WARNING}", "",
@@ -558,7 +564,8 @@ def render_filing_figures(period: str, gstr1: dict, amend: dict, itc: dict, gstr
     L += ["", f"- Eligible IGST {itc['eligible_itc_inr']['igst']}, CGST {itc['eligible_itc_inr']['cgst']}, SGST {itc['eligible_itc_inr']['sgst']}",
           f"- Blocked under 17(5): {itc['blocked_17_5_inr']}; held, not claimed: {itc['held_tax_inr']}",
           f"- Foreign services RCM: liability IGST {rcm['liability_igst']}, eligible ITC {rcm['itc_igst']}, "
-          f"blocked (pre-registration) {rcm['blocked_igst']}", "",
+          f"blocked (pre-registration) {rcm['blocked_igst']}",
+          f"- {registration_note}" if registration_note else "", "",
           "## GSTR-3B draft", "",
           f"- 3.1(a) domestic outward taxable {t31['a_domestic_outward_taxable']}; tax IGST {t31['a_tax']['igst']}, "
           f"CGST {t31['a_tax']['cgst']}, SGST {t31['a_tax']['sgst']}",
@@ -619,9 +626,29 @@ def load_import_boes(import_dir: Path, period: str) -> list[dict]:
     return out
 
 
+def resolve_registration(rules: dict, *, source: str, profile_path: Path) -> tuple[str, str]:
+    """GST registration date for RCM pre-registration blocking.
+    source 'profile': read gst_registration_date from the git-ignored company profile. If the file exists but has no
+    valid date, refuse. If the file is absent (local dry-run only), use the fixture date and say so.
+    source 'fixture': always use gst_rules.json (fixture packets and tests)."""
+    if source == "fixture":
+        return rules["gst_registration_date"], "FIXTURE (gst_rules.json; fixture source requested)"
+    if profile_path.exists():
+        value = str(json.loads(profile_path.read_text(encoding="utf-8")).get("gst_registration_date", "")).strip()
+        try:
+            date.fromisoformat(value)
+        except ValueError as exc:
+            raise GstError("data/company_profile.json needs gst_registration_date as YYYY-MM-DD") from exc
+        return value, "data/company_profile.json"
+    return rules["gst_registration_date"], "FIXTURE (gst_rules.json; company_profile.json absent: dry-run only)"
+
+
 def run_period(period: str, *, input_dir: Path, import_dir: Path, snapshot_dir: Path, output_dir: Path,
-               rules: dict) -> dict:
+               rules: dict, registration_source: str = "fixture",
+               profile_path: Path = COMPANY_PROFILE_PATH) -> dict:
     validate_period(period)
+    reg_date, reg_source = resolve_registration(rules, source=registration_source, profile_path=profile_path)
+    rules = {**rules, "gst_registration_date": reg_date}
     yyyymm = period.replace("-", "")
     sales_rows = [normalise_sale(r) for r in read_csv(input_dir / f"sales_invoices_{period}.csv")
                   if r["invoice_date"].startswith(period)]
@@ -635,7 +662,8 @@ def run_period(period: str, *, input_dir: Path, import_dir: Path, snapshot_dir: 
     purchases = [{**r, "cgst": num(r["cgst"]), "sgst": num(r["sgst"]), "igst": num(r["igst"]), "taxable_value": num(r["taxable_value"])}
                  for r in read_csv(input_dir / f"purchase_invoices_{period}.csv")
                  if r["invoice_date"].startswith(period)]
-    gstr2b = json.loads((input_dir / f"gstr2b_{period}.json").read_text(encoding="utf-8"))
+    raw_2b = json.loads((input_dir / f"gstr2b_{period}.json").read_text(encoding="utf-8"))
+    gstr2b = parse_official(raw_2b) if "data" in raw_2b else raw_2b
     boes = load_import_boes(import_dir, period)
     itc = build_itc_recon(purchases, gstr2b, boes, rules)
     ledger = json.loads((input_dir / f"cash_ledger_{period}.json").read_text(encoding="utf-8"))
@@ -661,8 +689,11 @@ def run_period(period: str, *, input_dir: Path, import_dir: Path, snapshot_dir: 
     write_json(output_dir / f"gstr3b_draft_{yyyymm}.json", g3)
     (output_dir / f"gstr3b_draft_{yyyymm}.md").write_text(render_md(period, gstr3b), encoding="utf-8")
     (output_dir / "filing-figures.md").write_text(
-        render_filing_figures(period, gstr1, amend, itc, gstr3b, rcm, exceptions), encoding="utf-8")
-    manifest = {**head, "files": sorted(p.name for p in output_dir.iterdir() if p.name != "packet_manifest.json"),
+        render_filing_figures(period, gstr1, amend, itc, gstr3b, rcm, exceptions,
+                              registration_note=f"Registration date used for RCM blocking: {reg_date} (source: {reg_source})"),
+        encoding="utf-8")
+    manifest = {**head, "registration_date": reg_date, "registration_date_source": reg_source,
+                "gstr2b_format": gstr2b.get("source_format", "INTERNAL_FIXTURE_SHAPE"), "files": sorted(p.name for p in output_dir.iterdir() if p.name != "packet_manifest.json"),
                 "gstr1a_required": amend["gstr1a_required"], "itc_summary": itc["summary"],
                 "pmt06_payable_inr": gstr3b["table_6_1"]["total_pmt06_payable_inr"],
                 "sales_exceptions": len(exceptions), "live_effect": "none"}
@@ -679,6 +710,8 @@ def run(argv: list[str] | None = None) -> int:
     parser.add_argument("--import-dir", type=Path, default=None)
     parser.add_argument("--snapshot-dir", type=Path, default=SNAPSHOT_DIR)
     parser.add_argument("--output-dir", type=Path, default=None)
+    parser.add_argument("--registration-source", choices=("profile", "fixture"), default="profile",
+                        help="profile: read data/company_profile.json (fixture fallback only if absent). fixture: gst_rules.json.")
     args = parser.parse_args(argv)
     if args.live:
         print(json.dumps({"status": "REFUSED", "reason": LIVE_REFUSAL}, indent=2))
@@ -687,7 +720,8 @@ def run(argv: list[str] | None = None) -> int:
     yyyymm = period.replace("-", "")
     out_dir = args.output_dir or (STAGING_ROOT / f"gst_packet_{yyyymm}")
     result = run_period(period, input_dir=args.input_dir, import_dir=args.import_dir or args.input_dir,
-                        snapshot_dir=args.snapshot_dir, output_dir=out_dir, rules=load_rules())
+                        snapshot_dir=args.snapshot_dir, output_dir=out_dir, rules=load_rules(),
+                        registration_source=args.registration_source)
     print(json.dumps(jsonable({"status": STATUS, "ca_verified": False, "period": period, "packet": str(out_dir),
                       "gstr1a_required": result["manifest"]["gstr1a_required"],
                       "itc": result["manifest"]["itc_summary"], "pmt06_payable_inr": result["manifest"]["pmt06_payable_inr"],

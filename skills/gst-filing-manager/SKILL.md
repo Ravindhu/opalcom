@@ -24,6 +24,19 @@ python3 scripts/gst_filing_prep.py --period 2026-12 --dry-run
 - `--dry-run` is the default. It reads the fixtures in `scripts/tests/fixtures/gst/` unless `--input-dir` is given.
 - `--live` is refused (exit 3). Live ERPNext and GST portal reads and submissions are not built.
 - Output folder: `data/staging_approvals/gst_packet_<YYYYMM>/` (git-ignored, never committed).
+- `--registration-source profile` (default) reads `gst_registration_date` from the git-ignored `data/company_profile.json`.
+  A profile that exists but has no valid date is refused. If the profile is absent (local dry-run only), the fixture date in
+  `gst_rules.json` is used and the manifest and `filing-figures.md` say so. `--registration-source fixture` always uses the
+  fixture date and is what the verifier and the fixture tests use.
+- `gstr2b_<period>.json` may be the internal fixture shape or the GSTN offline layout (`data.docdata`). The GSTN layout is
+  parsed by `scripts/parse_gstr2b.py`. Its field names are UNVERIFIED (see below).
+- ERP adapter (dry-run only; live refused until the staging schema is verified):
+
+```bash
+python3 scripts/erp_gst_adapter.py --dry-run
+```
+
+  Field mappings: `doc/agent/ERP_GST_FIELD_MAPPINGS.md` (all UNVERIFIED).
 - Gateway and bank reconciliation for direct webstore sales (Razorpay-style CSV, dry-run only):
 
 ```bash
@@ -133,6 +146,11 @@ against the official text of Section 49(5)/49A and Rule 88A before any payment.
 - GSTR-2B portal export shape is unverified. The JSON fixture defines it.
 - The Razorpay payments and settlements export shape is unverified. The fixtures in `scripts/tests/fixtures/gateway/` define it.
 - ITC offset order (CGST and SGST credit against IGST liability) is NOT verified. See the status note under the offset order.
+- GSTR-2B GSTN offline JSON layout (`data.docdata.b2b / cdnr / impg / impgsez`, `inv`, `itms`, `itm_det`, `ntty`, `nt_num`,
+  `is_amd`): UNVERIFIED. No primary GSTN sample was reachable. The fixture `gstr2b_official_2026-12.json` is synthetic. The CA
+  checks the layout against a real portal download before any reliance.
+- ERPNext v15 / Frappe India Compliance doctype and field names: UNVERIFIED. The live path stays refused (exit 3) until the
+  owner signs off a staging schema check (`SCHEMA_VERIFIED` in `erp_gst_adapter.py`).
 - The RCM treatment (base value, forex markup exclusion, 3.1(d) and 4A(2) placement, pre-registration ITC block) is for CA
   confirmation.
 - `gst_rules.json` `gst_registration_date` is a fixture value. The CA confirms the real date from the company profile.

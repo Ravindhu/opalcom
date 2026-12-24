@@ -348,7 +348,8 @@ def check_brand_registry() -> None:
 
 def check_gst_filing_packet() -> None:
     """GST packet: the dry-run for 2026-12 writes the packet with ca_verified false; --live is refused (exit 3)."""
-    code, out, err = run_cmd([str(SCRIPTS / "gst_filing_prep.py"), "--period", "2026-12", "--dry-run"])
+    code, out, err = run_cmd([str(SCRIPTS / "gst_filing_prep.py"), "--period", "2026-12", "--dry-run",
+                              "--registration-source", "fixture"])
     manifest = REPO_ROOT / "data" / "staging_approvals" / "gst_packet_202612" / "packet_manifest.json"
     ok = code == 0 and manifest.exists()
     doc = json.loads(manifest.read_text(encoding="utf-8")) if ok else {}
@@ -370,6 +371,11 @@ def check_gst_filing_packet() -> None:
     code, out, err = run_cmd([str(SCRIPTS / "reconcile_settlements.py"), "--period", "2026-12", "--dry-run"])
     record("PASS" if code == 0 else "FAIL", "gateway reconciler dry-run runs on fixtures",
            "" if code == 0 else (err or out).strip()[:200])
+    code, out, err = run_cmd([str(SCRIPTS / "erp_gst_adapter.py"), "--dry-run"])
+    record("PASS" if code == 0 else "FAIL", "ERP adapter dry-run maps fixture exports (schema unverified)",
+           "" if code == 0 else (err or out).strip()[:200])
+    code, out, err = run_cmd([str(SCRIPTS / "erp_gst_adapter.py"), "--live"])
+    record("PASS" if code == 3 and "REFUSED" in out else "FAIL", "ERP adapter --live is refused (exit 3, schema unverified)")
     code, out, err = run_cmd([str(SCRIPTS / "reconcile_settlements.py"), "--period", "2026-12", "--live"])
     record("PASS" if code == 3 and "REFUSED" in out else "FAIL", "gateway reconciler --live is refused (exit 3)")
 

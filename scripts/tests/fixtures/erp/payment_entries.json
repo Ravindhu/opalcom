@@ -1,0 +1,10 @@
+[
+  {
+    "doctype": "Payment Entry",
+    "name": "PE-0001",
+    "posting_date": "2026-12-08",
+    "paid_amount": "4001.29",
+    "reference_no": "FAKEUTR000000011",
+    "mode_of_payment": "Bank Draft"
+  }
+]
