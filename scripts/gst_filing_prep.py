@@ -394,6 +394,40 @@ def build_itc_recon(purchases: list[dict], gstr2b: dict, boes: list[dict], rules
             "held_tax_inr": held}
 
 
+# ---------- Foreign services / ads reverse charge (RCM, import of services) ----------
+def _no_rcm() -> dict:
+    return {"liability_igst": Decimal("0"), "itc_igst": Decimal("0"), "blocked_igst": Decimal("0")}
+
+
+def build_rcm(rows: list[dict], rules: dict) -> dict:
+    """Import of services under RCM (IGST). Tax is computed on the base INR value only; bank forex markup is excluded.
+    RCM tax is always payable (GSTR-3B 3.1(d)). ITC (4A(2)) is blocked for invoices dated before GST registration.
+    Rows whose type is not 'import' are excluded and listed."""
+    reg = date.fromisoformat(rules["gst_registration_date"])
+    out, excluded = [], []
+    for r in rows:
+        if r["type"].strip().lower() != "import":
+            excluded.append({"invoice_no": r["invoice_no"], "reason": f"type {r['type']!r} is not import: not handled by RCM"})
+            continue
+        base = money(num(r["base_inr"]))
+        rate = num(r["rate_pct"])
+        igst = money(base * rate / Decimal("100"))
+        pre = date.fromisoformat(r["invoice_date"].strip()) < reg
+        out.append({"vendor": r["vendor"].strip(), "invoice_no": r["invoice_no"].strip(), "invoice_date": r["invoice_date"].strip(),
+                    "service_type": r["service_type"].strip(), "currency": r["currency"].strip(),
+                    "base_inr": base, "forex_markup_excluded_inr": money(num(r["forex_markup_inr"])),
+                    "rate_pct": rate, "rcm_igst_inr": igst,
+                    "status": "BLOCKED_PRE_REGISTRATION" if pre else "ELIGIBLE",
+                    "eligible_igst_inr": Decimal("0") if pre else igst,
+                    "blocked_igst_inr": igst if pre else Decimal("0"),
+                    "reason": ("invoice dated before GST registration: liability paid, ITC blocked (CA to confirm)"
+                               if pre else "RCM liability and ITC (4A(2)) in the same return")})
+    return {"rows": out, "excluded": excluded,
+            "liability_igst": money(sum(r["rcm_igst_inr"] for r in out)),
+            "itc_igst": money(sum(r["eligible_igst_inr"] for r in out)),
+            "blocked_igst": money(sum(r["blocked_igst_inr"] for r in out))}
+
+
 # ---------- GSTR-3B ----------
 def settle(liability: dict, credits: dict) -> dict:
     """Statutory offset order (Sec 49(5), 49A, 49B, Rule 88A). CGST and SGST never offset each other.
@@ -424,7 +458,8 @@ def settle(liability: dict, credits: dict) -> dict:
     return {"remaining_liability": left, "itc_used": used, "remaining_credit": avail, "trail": trail}
 
 
-def build_gstr3b(gstr1: dict, deltas: dict, itc_recon: dict, ledger: dict, tcs: dict) -> dict:
+def build_gstr3b(gstr1: dict, deltas: dict, itc_recon: dict, ledger: dict, tcs: dict, rcm: dict | None = None) -> dict:
+    rcm = rcm or _no_rcm()
     t = gstr1["totals"]
     dom = {h: money(sum(t[k][h] for k in DOMESTIC_KEYS)) for h in HEADS}
     exp = {h: money(sum(t[k][h] for k in EXPORT_KEYS)) for h in HEADS}
@@ -432,7 +467,8 @@ def build_gstr3b(gstr1: dict, deltas: dict, itc_recon: dict, ledger: dict, tcs: 
         dom[h] = money(dom[h] + Decimal(deltas["tax_delta_by_scope"]["domestic"][h]))
         exp[h] = money(exp[h] + Decimal(deltas["tax_delta_by_scope"]["export"][h]))
     liab = {h: money(dom[h] + exp[h]) for h in HEADS}
-    eligible = itc_recon["eligible_itc_inr"]
+    liab["igst"] = money(liab["igst"] + rcm["liability_igst"])
+    eligible = {h: money(itc_recon["eligible_itc_inr"][h] + (rcm["itc_igst"] if h == "igst" else 0)) for h in H3}
     itc_pass = settle(liab, eligible)
     cash_balances = {h: money(ledger.get(h, 0)) for h in HEADS}
     cash_credits = {h: money(cash_balances[h] + tcs["accepted_credits_by_head"][h]) for h in H3}
@@ -454,6 +490,8 @@ def build_gstr3b(gstr1: dict, deltas: dict, itc_recon: dict, ledger: dict, tcs: 
         "Credit notes: B2B, export and B2CL notes go to Table 9B. B2CS notes are netted in Table 7.",
         "TCS credits to the cash ledger under the heads in the TCS statement, only for rows that reconcile. REVIEW rows are not credited.",
         "ITC shown is only MATCHED_ELIGIBLE. MISSING_IN_2B and AMOUNT_MISMATCH rows are held and not claimed.",
+        "RCM on foreign services is computed on the base INR value. Forex markup is excluded. 3.1(d) carries the liability, 4A(2) the eligible ITC. CA to confirm.",
+        "Invoices dated before GST registration: RCM liability is paid, ITC is blocked. CA to confirm.",
     ]
     review = [r["supplier_gstin"] + "/" + r["channel"] for r in tcs["rows"] if not r["credit_accepted"]]
     if review:
@@ -462,8 +500,11 @@ def build_gstr3b(gstr1: dict, deltas: dict, itc_recon: dict, ledger: dict, tcs: 
         "table_3_1": {"a_domestic_outward_taxable": money(sum(t[k]["taxable"] for k in DOMESTIC_KEYS)),
                       "a_tax": {h: dom[h] for h in HEADS},
                       "b_zero_rated_exports_taxable": money(sum(t[k]["taxable"] for k in EXPORT_KEYS)),
-                      "b_tax": {h: exp[h] for h in HEADS}},
-        "table_4": {"a_itc_available_eligible": eligible, "b_ineligible_17_5": {"tax_inr": itc_recon["blocked_17_5_inr"]},
+                      "b_tax": {h: exp[h] for h in HEADS}, "d_reverse_charge_igst": rcm["liability_igst"]},
+        "table_4": {"a_itc_available_eligible": eligible,
+                    "a2_import_of_services_igst": rcm["itc_igst"],
+                    "b_ineligible_17_5": {"tax_inr": itc_recon["blocked_17_5_inr"]},
+                    "blocked_pre_registration_igst": rcm["blocked_igst"],
                     "held_not_claimed_tax_inr": itc_recon["held_tax_inr"]},
         "table_6_1": {"per_head": per_head, "total_pmt06_payable_inr": money(payable_total),
                       "offset_trail": {"itc": itc_pass["trail"], "cash_ledger": cash_pass["trail"]}},
@@ -478,8 +519,11 @@ def render_md(period: str, gstr3b: dict) -> str:
               f"- (b) zero-rated exports taxable value: {gstr3b['table_3_1']['b_zero_rated_exports_taxable']}",
               f"- Liability: IGST {gstr3b['table_3_1']['a_tax']['igst']}, CGST {gstr3b['table_3_1']['a_tax']['cgst']}, "
               f"SGST {gstr3b['table_3_1']['a_tax']['sgst']}, Cess {gstr3b['table_3_1']['a_tax']['cess']}", "",
-              f"- (b) zero-rated exports tax paid (WPAY): IGST {gstr3b['table_3_1']['b_tax']['igst']}", "",
+              f"- (b) zero-rated exports tax paid (WPAY): IGST {gstr3b['table_3_1']['b_tax']['igst']}",
+              f"- (d) inward supplies under reverse charge (RCM): IGST {gstr3b['table_3_1']['d_reverse_charge_igst']}", "",
               "## Table 4 (ITC)", "", f"- 4(A) eligible: {gstr3b['table_4']['a_itc_available_eligible']}",
+              f"- 4(A)(2) import of services (RCM) eligible IGST: {gstr3b['table_4']['a2_import_of_services_igst']}",
+              f"- 4(A)(2) blocked, pre-registration IGST: {gstr3b['table_4']['blocked_pre_registration_igst']}",
               f"- 4(B) ineligible under 17(5): {gstr3b['table_4']['b_ineligible_17_5']['tax_inr']}",
               f"- Held, not claimed: {gstr3b['table_4']['held_not_claimed_tax_inr']}", "",
               "## Table 6.1 (PMT-06 cash payable)", "", "| Head | Liability | ITC used | Cash ledger used | Payable |", "|---|---|---|---|---|"]
@@ -488,6 +532,48 @@ def render_md(period: str, gstr3b: dict) -> str:
     lines += ["", f"**Net cash payable (INR): {gstr3b['table_6_1']['total_pmt06_payable_inr']}**", "", "## Notes", ""]
     lines += [f"- {n}" for n in gstr3b["notes"]]
     return "\n".join(lines) + "\n"
+
+
+# ---------- filing-figures.md ----------
+def render_filing_figures(period: str, gstr1: dict, amend: dict, itc: dict, gstr3b: dict, rcm: dict,
+                          exceptions: list[dict]) -> str:
+    t = gstr1["totals"]
+    t31, t4, t61 = gstr3b["table_3_1"], gstr3b["table_4"], gstr3b["table_6_1"]
+    L = ["# DRAFT — PENDING CA REVIEW", "", f"> {CA_WARNING}", "",
+         f"**Period:** {period} · **Status:** `{STATUS}` · **ca_verified:** `false`", "",
+         "All figures are INR. They come from fixtures or the input folder and are not a tax determination (D9).", "",
+         "## GSTR-1 outward supplies", "", "| Table | Taxable | IGST | CGST | SGST | Cess |", "|---|---|---|---|---|---|"]
+    for key, label in [("table4_b2b", "4 B2B"), ("table5_b2c_large", "5 B2C large"), ("table6a_exports", "6A exports"),
+                       ("table7_b2c_small", "7 B2C small (net of credit notes)"), ("table9b_domestic", "9B domestic notes"),
+                       ("table9b_export", "9B export notes")]:
+        v = t[key]
+        L.append(f"| {label} | {v['taxable']} | {v['igst']} | {v['cgst']} | {v['sgst']} | {v['cess']} |")
+    L += ["", f"GSTR-1 exceptions excluded: {len(gstr1['exceptions_excluded'])}", "",
+          "## GSTR-1A amendments", "",
+          f"- Required: {'yes' if amend['gstr1a_required'] else 'no'} ({amend['reason']})",
+          f"- Tax delta IGST {amend['tax_delta_inr']['igst']}, CGST {amend['tax_delta_inr']['cgst']}, SGST {amend['tax_delta_inr']['sgst']}", "",
+          "## ITC reconciliation (GSTR-2B and BoE)", "", "| Status | Count |", "|---|---|"]
+    for status, v in itc["summary"].items():
+        L.append(f"| {status} | {v['count']} |")
+    L += ["", f"- Eligible IGST {itc['eligible_itc_inr']['igst']}, CGST {itc['eligible_itc_inr']['cgst']}, SGST {itc['eligible_itc_inr']['sgst']}",
+          f"- Blocked under 17(5): {itc['blocked_17_5_inr']}; held, not claimed: {itc['held_tax_inr']}",
+          f"- Foreign services RCM: liability IGST {rcm['liability_igst']}, eligible ITC {rcm['itc_igst']}, "
+          f"blocked (pre-registration) {rcm['blocked_igst']}", "",
+          "## GSTR-3B draft", "",
+          f"- 3.1(a) domestic outward taxable {t31['a_domestic_outward_taxable']}; tax IGST {t31['a_tax']['igst']}, "
+          f"CGST {t31['a_tax']['cgst']}, SGST {t31['a_tax']['sgst']}",
+          f"- 3.1(b) zero-rated exports taxable {t31['b_zero_rated_exports_taxable']}; tax IGST {t31['b_tax']['igst']}",
+          f"- 3.1(d) reverse charge IGST {t31['d_reverse_charge_igst']}", "",
+          "| Head | Liability | ITC used | Cash ledger used | Payable |", "|---|---|---|---|---|"]
+    for head, v in t61["per_head"].items():
+        L.append(f"| {head} | {v['liability']} | {v['itc_used']} | {v['cash_ledger_used']} | {v['payable_cash']} |")
+    L += ["", f"**Net cash payable (PMT-06, INR): {t61['total_pmt06_payable_inr']}**", "", "## Open items for the CA", ""]
+    L += [f"- {n}" for n in gstr3b["notes"]]
+    if exceptions:
+        L += ["", "## Sales exceptions (excluded)", ""] + [f"- {e['invoice_no']}: {e['reason']}" for e in exceptions]
+    L += ["", "Manual portal steps (GSTR-1 on the 11th, GSTR-2B re-run on the 14th, GSTR-3B and PMT-06 on the 18th to 20th) are in "
+          "`skills/gst-filing-manager/SKILL.md`. Nothing here is uploaded, filed or paid.", ""]
+    return "\n".join(L)
 
 
 # ---------- output ----------
@@ -553,7 +639,10 @@ def run_period(period: str, *, input_dir: Path, import_dir: Path, snapshot_dir: 
     boes = load_import_boes(import_dir, period)
     itc = build_itc_recon(purchases, gstr2b, boes, rules)
     ledger = json.loads((input_dir / f"cash_ledger_{period}.json").read_text(encoding="utf-8"))
-    gstr3b = build_gstr3b(gstr1, amend, itc, ledger, tcs)
+    foreign_path = input_dir / f"foreign_services_{period}.csv"
+    rcm = build_rcm([r for r in read_csv(foreign_path) if r["invoice_date"].startswith(period)], rules) \
+        if foreign_path.exists() else {**_no_rcm(), "rows": [], "excluded": []}
+    gstr3b = build_gstr3b(gstr1, amend, itc, ledger, tcs, rcm)
 
     output_dir.mkdir(parents=True, exist_ok=True)
     head = {"period": period, "status": STATUS, "ca_verified": False, "warning": CA_WARNING,
@@ -567,9 +656,12 @@ def run_period(period: str, *, input_dir: Path, import_dir: Path, snapshot_dir: 
     write_json(output_dir / f"gstr1a_amendments_{yyyymm}.json", g1a)
     write_csv(output_dir / f"gstr1a_amendments_{yyyymm}.csv", amend["deltas"] or [{"delta_type": "NONE", "reason": amend["reason"]}])
     write_csv(output_dir / f"gstr2b_itc_recon_{yyyymm}.csv", itc["rows"])
+    write_csv(output_dir / f"foreign_rcm_{yyyymm}.csv", rcm["rows"] or [{"status": "NONE"}])
     g3 = {**head, "gstr": "GSTR-3B", **gstr3b}
     write_json(output_dir / f"gstr3b_draft_{yyyymm}.json", g3)
     (output_dir / f"gstr3b_draft_{yyyymm}.md").write_text(render_md(period, gstr3b), encoding="utf-8")
+    (output_dir / "filing-figures.md").write_text(
+        render_filing_figures(period, gstr1, amend, itc, gstr3b, rcm, exceptions), encoding="utf-8")
     manifest = {**head, "files": sorted(p.name for p in output_dir.iterdir() if p.name != "packet_manifest.json"),
                 "gstr1a_required": amend["gstr1a_required"], "itc_summary": itc["summary"],
                 "pmt06_payable_inr": gstr3b["table_6_1"]["total_pmt06_payable_inr"],

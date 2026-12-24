@@ -3,6 +3,7 @@ import copy
 import csv
 import itertools
 import json
+import shutil
 import sys
 import tempfile
 import unittest
@@ -204,15 +205,15 @@ class Gstr3bTests(unittest.TestCase):
             res = g.run_period(PERIOD, input_dir=g.FIXTURE_DIR, import_dir=g.FIXTURE_DIR, snapshot_dir=Path(t) / "none",
                                output_dir=Path(t) / "packet", rules=RULES)
         b = res["gstr3b"]["table_6_1"]
-        self.assertEqual(str(b["per_head"]["IGST"]["liability"]), "78342.71")
-        self.assertEqual(str(b["per_head"]["IGST"]["itc_used"]), "8201.00")
+        self.assertEqual(str(b["per_head"]["IGST"]["liability"]), "90942.71")  # 78342.71 sales + 12600.00 RCM
+        self.assertEqual(str(b["per_head"]["IGST"]["itc_used"]), "17201.00")  # 8201.00 2B + 9000.00 RCM (ADS-0042)
         self.assertEqual(str(b["per_head"]["IGST"]["cash_ledger_used"]), "255.00")  # TCS IGST credits from the statement
-        self.assertEqual(str(b["per_head"]["IGST"]["payable_cash"]), "69886.71")
+        self.assertEqual(str(b["per_head"]["IGST"]["payable_cash"]), "73486.71")
         self.assertEqual(str(b["per_head"]["CGST"]["cash_ledger_used"]), "50.00")   # TCS CGST credit from the statement
         self.assertEqual(str(b["per_head"]["CGST"]["payable_cash"]), "4450.00")
         self.assertEqual(str(b["per_head"]["SGST"]["cash_ledger_used"]), "50.00")
         self.assertEqual(str(b["per_head"]["SGST"]["payable_cash"]), "4450.00")
-        self.assertEqual(str(b["total_pmt06_payable_inr"]), "78786.71")
+        self.assertEqual(str(b["total_pmt06_payable_inr"]), "82386.71")  # 78786.71 + 3600.00 blocked RCM (FSI-1001)
         self.assertFalse(any("held for review" in n for n in res["gstr3b"]["notes"]))
 
 
@@ -505,6 +506,100 @@ class Gstr1aScopeTests(unittest.TestCase):
         self.assertEqual(d["tax_delta_by_scope"]["domestic"]["cgst"], "50.00")
         self.assertEqual(d["tax_delta_by_scope"]["export"]["cgst"], "0.00")
         self.assertTrue(all(x["scope"] == "domestic" for x in d["deltas"]))
+
+
+class ForeignRcmTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.rows = g.read_csv(g.FIXTURE_DIR / f"foreign_services_{PERIOD}.csv")
+        cls.rcm = g.build_rcm(cls.rows, RULES)
+        cls.by_inv = {r["invoice_no"]: r for r in cls.rcm["rows"]}
+
+    def test_rcm_is_computed_on_base_inr_excluding_forex_markup(self):
+        self.assertEqual(self.by_inv["FSI-1001"]["base_inr"], Decimal("20000.00"))
+        self.assertEqual(self.by_inv["FSI-1001"]["rcm_igst_inr"], Decimal("3600.00"))  # 300.00 markup not taxed
+        self.assertEqual(self.by_inv["ADS-0042"]["rcm_igst_inr"], Decimal("9000.00"))  # 750.00 markup not taxed
+        self.assertEqual(self.by_inv["ADS-0042"]["forex_markup_excluded_inr"], Decimal("750.00"))
+
+    def test_pre_registration_invoice_is_blocked_but_liability_stays(self):
+        fsi = self.by_inv["FSI-1001"]  # dated 5 Dec, registration 7 Dec
+        self.assertEqual(fsi["status"], "BLOCKED_PRE_REGISTRATION")
+        self.assertEqual((fsi["eligible_igst_inr"], fsi["blocked_igst_inr"]), (Decimal("0"), Decimal("3600.00")))
+        self.assertEqual(self.rcm["blocked_igst"], Decimal("3600.00"))
+
+    def test_eligible_rcm_gives_liability_and_itc(self):
+        ads = self.by_inv["ADS-0042"]
+        self.assertEqual((ads["status"], ads["eligible_igst_inr"]), ("ELIGIBLE", Decimal("9000.00")))
+        self.assertEqual(self.rcm["liability_igst"], Decimal("12600.00"))
+        self.assertEqual(self.rcm["itc_igst"], Decimal("9000.00"))
+
+    def test_registration_date_itself_is_eligible(self):
+        rules = {**RULES, "gst_registration_date": "2026-12-05"}
+        row = g.build_rcm([r for r in self.rows if r["invoice_no"] == "FSI-1001"], rules)["rows"][0]
+        self.assertEqual(row["status"], "ELIGIBLE")  # strictly before registration is blocked
+
+    def test_non_import_rows_are_excluded_not_taxed(self):
+        local = [{**self.rows[0], "invoice_no": "LOC-1", "type": "local"}]
+        res = g.build_rcm(local, RULES)
+        self.assertEqual(res["rows"], [])
+        self.assertEqual(res["liability_igst"], Decimal("0"))
+        self.assertIn("not import", res["excluded"][0]["reason"])
+
+    def test_without_foreign_file_payable_is_the_pre_rcm_figure(self):
+        with tempfile.TemporaryDirectory() as t:
+            src = Path(t) / "in"
+            shutil.copytree(g.FIXTURE_DIR, src)
+            (src / f"foreign_services_{PERIOD}.csv").unlink()
+            res = g.run_period(PERIOD, input_dir=src, import_dir=src, snapshot_dir=Path(t) / "none",
+                               output_dir=Path(t) / "packet", rules=RULES)
+        self.assertEqual(res["gstr3b"]["table_6_1"]["total_pmt06_payable_inr"], Decimal("78786.71"))
+        self.assertEqual(res["gstr3b"]["table_3_1"]["d_reverse_charge_igst"], Decimal("0.00"))
+
+    def test_fixture_run_routes_rcm_to_3_1_d_and_4a2(self):
+        b = _fixture_run()["gstr3b"]
+        self.assertEqual(b["table_3_1"]["d_reverse_charge_igst"], Decimal("12600.00"))
+        self.assertEqual(b["table_4"]["a2_import_of_services_igst"], Decimal("9000.00"))
+        self.assertEqual(b["table_4"]["blocked_pre_registration_igst"], Decimal("3600.00"))
+        self.assertEqual(b["table_6_1"]["per_head"]["IGST"]["liability"], Decimal("90942.71"))
+
+
+class FilingFiguresTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = tempfile.TemporaryDirectory()
+        cls.out = Path(cls.tmp.name) / "packet"
+        cls.res = g.run_period(PERIOD, input_dir=g.FIXTURE_DIR, import_dir=g.FIXTURE_DIR,
+                               snapshot_dir=Path(cls.tmp.name) / "none", output_dir=cls.out, rules=RULES)
+        cls.text = (cls.out / "filing-figures.md").read_text(encoding="utf-8")
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.tmp.cleanup()
+
+    def test_written_with_draft_pending_header_first(self):
+        self.assertEqual(self.text.splitlines()[0], "# DRAFT — PENDING CA REVIEW")
+        self.assertIn("**ca_verified:** `false`", self.text)
+        self.assertIn(g.CA_WARNING, self.text)
+
+    def test_never_claims_ca_verified_true(self):
+        self.assertNotIn("ca_verified:** `true`", self.text)
+        self.assertNotIn('"ca_verified": true', self.text.lower())
+
+    def test_payable_and_rcm_figures_match_the_json(self):
+        pmt = self.res["gstr3b"]["table_6_1"]["total_pmt06_payable_inr"]
+        self.assertIn(f"Net cash payable (PMT-06, INR): {pmt}", self.text)
+        self.assertEqual(str(pmt), "82386.71")
+        self.assertIn("(d) reverse charge IGST 12600.00", self.text)
+        self.assertIn("blocked (pre-registration) 3600.00", self.text)
+
+    def test_export_table_row_matches_the_json(self):
+        t6a = self.res["gstr1"]["totals"]["table6a_exports"]
+        self.assertIn(f"| 6A exports | {t6a['taxable']} | {t6a['igst']} |", self.text)
+
+    def test_listed_in_manifest_and_contains_no_real_identifier_patterns(self):
+        manifest = json.loads((self.out / "packet_manifest.json").read_text(encoding="utf-8"))
+        self.assertIn("filing-figures.md", manifest["files"])
+        self.assertNotRegex(self.text, r"\d{2}[A-Z]{5}\d{4}[A-Z]\dZ[A-Z0-9]")
 
 
 if __name__ == "__main__":

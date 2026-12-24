@@ -1,0 +1,10 @@
+payment_id,created_at,status,method,amount_paise,fee_paise,tax_paise,amount_refunded_paise,refund_created_at,settlement_id,notes
+pay_F001,2026-12-03 10:12:00,captured,upi,149900,2998,539,0,,SET-1201,"{""state"": ""Karnataka"", ""gstin"": ""29FFFFF0000F1Z9""}"
+pay_F002,2026-12-04 11:00:00,captured,card,89900,1798,324,0,,SET-1201,"{""state"": ""Tamil Nadu""}"
+pay_F003,2026-12-05 09:30:00,captured,netbanking,50000,1000,180,0,,SET-1201,{}
+pay_F004,2026-12-06 14:00:00,captured,card,120000,2400,432,0,,SET-1201,"{""state"": ""Maharashtra"", ""gstin"": ""29GGGGG0000G1Z1""}"
+pay_F005,2026-12-08 12:00:00,refunded,card,60000,1200,216,60000,2026-12-20 10:00:00,SET-1202,"{""state"": ""Tamil Nadu""}"
+pay_F006,2026-11-28 16:00:00,refunded,upi,40000,800,144,40000,2026-12-09 11:00:00,SET-1202,"{""state"": ""Karnataka"", ""gstin"": ""29FFFFF0000F1Z9""}"
+pay_F007,2026-12-10 10:00:00,failed,card,20000,0,0,0,,,"{""state"": ""Tamil Nadu""}"
+pay_F008,2026-12-12 13:00:00,captured,upi,75000,1500,270,0,,SET-1202,"{""state"": ""Kerala"", ""gstin"": ""32HHHHH0000H1Z2""}"
+pay_F009,2026-12-13 13:00:00,captured,upi,10000,200,36,0,,SET-1202,{not json

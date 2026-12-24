@@ -361,8 +361,17 @@ def check_gst_filing_packet() -> None:
     payable = ""
     if draft.exists():
         payable = json.loads(draft.read_text(encoding="utf-8")).get("table_6_1", {}).get("total_pmt06_payable_inr", "")
-    record("PASS" if payable == "78786.71" else "FAIL", "GST fixture PMT-06 payable is 78786.71 (hand calculation)",
-           "" if payable == "78786.71" else f"got {payable!r}")
+    record("PASS" if payable == "82386.71" else "FAIL", "GST fixture PMT-06 payable is 82386.71 (hand calculation)",
+           "" if payable == "82386.71" else f"got {payable!r}")
+    figures = REPO_ROOT / "data" / "staging_approvals" / "gst_packet_202612" / "filing-figures.md"
+    fig_text = figures.read_text(encoding="utf-8") if figures.exists() else ""
+    record("PASS" if fig_text.startswith("# DRAFT — PENDING CA REVIEW") and "ca_verified:** `false`" in fig_text else "FAIL",
+           "GST filing-figures.md carries the DRAFT header and ca_verified false")
+    code, out, err = run_cmd([str(SCRIPTS / "reconcile_settlements.py"), "--period", "2026-12", "--dry-run"])
+    record("PASS" if code == 0 else "FAIL", "gateway reconciler dry-run runs on fixtures",
+           "" if code == 0 else (err or out).strip()[:200])
+    code, out, err = run_cmd([str(SCRIPTS / "reconcile_settlements.py"), "--period", "2026-12", "--live"])
+    record("PASS" if code == 3 and "REFUSED" in out else "FAIL", "gateway reconciler --live is refused (exit 3)")
 
 
 def check_deploy_executor_units() -> None:

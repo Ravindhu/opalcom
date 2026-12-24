@@ -20,5 +20,18 @@
     "club_membership",
     "personal_consumption",
     "works_contract_immovable"
-  ]
+  ],
+  "supplier_state_code": "33",
+  "gst_registration_date": "2026-12-07",
+  "_note_registration": "FIXTURE value for gst_registration_date. Replace from the GST registration certificate held in the git-ignored company profile. CA to confirm.",
+  "state_codes": {
+    "Tamil Nadu": "33",
+    "Karnataka": "29",
+    "Maharashtra": "27",
+    "Kerala": "32",
+    "Haryana": "06",
+    "Delhi": "07",
+    "Gujarat": "24",
+    "Telangana": "36"
+  }
 }
