@@ -157,10 +157,18 @@ class RegistrationSourceTests(unittest.TestCase):
             with self.assertRaises(g.GstError):
                 g.resolve_registration(RULES, source="profile", profile_path=path)
 
-    def test_missing_profile_falls_back_to_fixture_and_says_so(self):
-        value, source = g.resolve_registration(RULES, source="profile", profile_path=self.dir / "absent.json")
+    def test_missing_profile_is_refused_under_profile_source(self):
+        with self.assertRaises(g.GstError):
+            g.resolve_registration(RULES, source="profile", profile_path=self.dir / "absent.json")
+
+    def test_fixture_source_is_the_explicit_fallback_when_profile_is_absent(self):
+        value, source = g.resolve_registration(RULES, source="fixture", profile_path=self.dir / "absent.json")
         self.assertEqual(value, "2026-12-07")
-        self.assertIn("absent", source)
+        self.assertIn("fixture", source)
+
+    def test_cli_refuses_a_missing_profile_without_fixture_flag(self):
+        with contextlib.redirect_stdout(io.StringIO()), self.assertRaises(g.GstError):
+            g.run(["--period", PERIOD, "--dry-run", "--output-dir", str(self.dir / "cli2")])
 
     def test_profile_date_drives_rcm_blocking_and_is_recorded(self):
         path = self._profile({"gst_registration_date": "2026-12-05"})  # FSI-1001 (5 Dec) no longer pre-registration

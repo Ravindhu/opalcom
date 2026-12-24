@@ -25,9 +25,9 @@ python3 scripts/gst_filing_prep.py --period 2026-12 --dry-run
 - `--live` is refused (exit 3). Live ERPNext and GST portal reads and submissions are not built.
 - Output folder: `data/staging_approvals/gst_packet_<YYYYMM>/` (git-ignored, never committed).
 - `--registration-source profile` (default) reads `gst_registration_date` from the git-ignored `data/company_profile.json`.
-  A profile that exists but has no valid date is refused. If the profile is absent (local dry-run only), the fixture date in
-  `gst_rules.json` is used and the manifest and `filing-figures.md` say so. `--registration-source fixture` always uses the
-  fixture date and is what the verifier and the fixture tests use.
+  A profile that is absent, or has no valid date, is refused. Nothing falls back silently. `--registration-source fixture` uses
+  the fixture date in `gst_rules.json` and is the explicit opt-in for fixture packets, tests, and local dry runs. The manifest
+  and `filing-figures.md` record which source was used.
 - `gstr2b_<period>.json` may be the internal fixture shape or the GSTN offline layout (`data.docdata`). The GSTN layout is
   parsed by `scripts/parse_gstr2b.py`. Its field names are UNVERIFIED (see below).
 - ERP adapter (dry-run only; live refused until the staging schema is verified):

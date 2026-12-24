@@ -628,9 +628,9 @@ def load_import_boes(import_dir: Path, period: str) -> list[dict]:
 
 def resolve_registration(rules: dict, *, source: str, profile_path: Path) -> tuple[str, str]:
     """GST registration date for RCM pre-registration blocking.
-    source 'profile': read gst_registration_date from the git-ignored company profile. If the file exists but has no
-    valid date, refuse. If the file is absent (local dry-run only), use the fixture date and say so.
-    source 'fixture': always use gst_rules.json (fixture packets and tests)."""
+    source 'profile': read gst_registration_date from the git-ignored company profile. A file with no valid date is
+    refused. An absent file is refused too, so a VPS with a missing profile never falls back silently.
+    source 'fixture': use gst_rules.json. This is the explicit opt-in for fixture packets, tests and local dry runs."""
     if source == "fixture":
         return rules["gst_registration_date"], "FIXTURE (gst_rules.json; fixture source requested)"
     if profile_path.exists():
@@ -640,7 +640,7 @@ def resolve_registration(rules: dict, *, source: str, profile_path: Path) -> tup
         except ValueError as exc:
             raise GstError("data/company_profile.json needs gst_registration_date as YYYY-MM-DD") from exc
         return value, "data/company_profile.json"
-    return rules["gst_registration_date"], "FIXTURE (gst_rules.json; company_profile.json absent: dry-run only)"
+    raise GstError("data/company_profile.json is absent: pass --registration-source fixture for a fixture-only dry run")
 
 
 def run_period(period: str, *, input_dir: Path, import_dir: Path, snapshot_dir: Path, output_dir: Path,
