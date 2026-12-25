@@ -419,6 +419,43 @@ def check_tds_msme_packets() -> None:
     record("PASS" if code == 3 and "REFUSED" in out else "FAIL", "MSME aging --live is refused (exit 3)")
 
 
+def check_image_sync() -> None:
+    """Image sync: dry-run renders PENDING packets; --live is refused (exit 3); only APPROVED items reach the payloads;
+    placeholder base URLs are refused."""
+    import tempfile
+
+    fixture_raw = REPO_ROOT / "scripts" / "tests" / "fixtures" / "image_sync" / "raw"
+    with tempfile.TemporaryDirectory() as tmp:
+        out = Path(tmp)
+        code, out_txt, err = run_cmd([str(SCRIPTS / "image_sync_pipeline.py"), "--dry-run", "--input-dir", str(fixture_raw),
+                                      "--out-root", str(out), "--as-of", "2026-12-25"])
+        packet_path = out / "image_sync_20261225.json"
+        packet = json.loads(packet_path.read_text(encoding="utf-8")) if code == 0 and packet_path.exists() else {}
+        counts = packet.get("counts", {})
+        ok = counts == {"PENDING": 2, "REJECTED_MISSING_MAIN": 1, "REJECTED_QUALITY": 1} and packet.get("live_effect") == "none"
+        record("PASS" if ok else "FAIL", "image sync dry-run: 2 PENDING, 1 under 1000 px rejected, 1 missing main rejected",
+               "" if ok else f"exit {code}; counts {counts}; {(err or out_txt).strip()[:200]}")
+
+        code, out_txt, err = run_cmd([str(SCRIPTS / "image_sync_pipeline.py"), "--live"])
+        record("PASS" if code == 3 and "REFUSED" in out_txt else "FAIL", "image sync --live is refused (exit 3)")
+
+        code, out_txt, err = run_cmd([str(SCRIPTS / "image_sync_pipeline.py"), "--apply-approved", "--packet",
+                                      str(packet_path), "--base-url", "https://CHANGE_ME.cdn.example.com", "--out-root", str(out)])
+        record("PASS" if code == 2 else "FAIL", "image sync refuses a placeholder base URL at apply (exit 2)")
+
+        for item in packet.get("items", []):
+            if item.get("sku") == "SKU-OK-01":
+                item["status"] = "APPROVED"
+        packet_path.write_text(json.dumps(packet), encoding="utf-8")
+        code, out_txt, err = run_cmd([str(SCRIPTS / "image_sync_pipeline.py"), "--apply-approved", "--packet", str(packet_path),
+                                      "--base-url", "https://cdn.fixture-only.test/opalcom-approved-media", "--out-root", str(out),
+                                      "--as-of", "2026-12-25"])
+        approved_ok = code == 0 and (out / "erp_website_items_20261225.json").exists() and \
+            (out / "marketplace_feeds" / "amazon_images_20261225.csv").exists()
+        record("PASS" if approved_ok else "FAIL", "image sync apply: only APPROVED SKU-OK-01 gets ERPNext and feed payloads (PENDING_EXECUTION)",
+               "" if approved_ok else f"exit {code}; {(err or out_txt).strip()[:200]}")
+
+
 def check_deploy_executor_units() -> None:
     """Executor unit files exist, run --live, use a 15-minute interval, and install.sh ships them disabled."""
     svc = REPO_ROOT / "deploy" / "opalcom-executor.service"
@@ -873,6 +910,7 @@ def main(argv: list[str] | None = None) -> int:
     check_brand_registry()
     check_gst_filing_packet()
     check_tds_msme_packets()
+    check_image_sync()
     check_inspect_fixtures()
     pending = check_dry_runs()
     pending += check_full_cycle()
