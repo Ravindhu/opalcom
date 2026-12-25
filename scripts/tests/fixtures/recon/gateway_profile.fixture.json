@@ -1,0 +1,4 @@
+{
+  "_note": "FAKE fixture only. Real gateway GSTIN lives in the git-ignored data/company_profile.json as gateway_gstin.",
+  "gateway_gstin": "29AAAAA0000A1Z5"
+}

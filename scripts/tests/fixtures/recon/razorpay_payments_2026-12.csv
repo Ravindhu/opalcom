@@ -1,0 +1,6 @@
+payment_id,settlement_id,channel,invoice_ref,customer_code,captured_at,method,amount_paise,fee_paise,tax_paise,refund_paise,dispute_status,dispute_amount_paise
+pay_R001,SET-R1,B2C_WEBSHOP,,,2026-12-03 10:12:00,upi,149900,2998,540,0,NONE,0
+pay_R002,SET-R1,B2C_WEBSHOP,,,2026-12-04 11:00:00,card,89900,1798,324,20000,NONE,0
+pay_R010,SET-R2,B2B_PAYMENT_LINK,INV-FAKE-0001,CUST-FAKE-01,2026-12-10 15:30:00,netbanking,1180000,23600,4248,0,NONE,0
+pay_R020,SET-R3,B2C_WEBSHOP,,,2026-12-18 09:45:00,card,59900,1198,216,0,LOST,59900
+pay_R021,SET-R3,B2C_WEBSHOP,,,2026-12-19 12:20:00,upi,49900,998,180,0,OPEN,49900

@@ -577,6 +577,49 @@ def check_advanced_scaling() -> None:
         record("PASS" if code == 3 and "REFUSED" in out_txt else "FAIL", "e-invoice bridge --live is refused (exit 3)")
 
 
+def check_cash_and_returns() -> None:
+    """Razorpay settlement and bank reconciler, and RTO grading and claim drafts: PENDING packets with fixture counts,
+    ca_verified false, the blocked GST split without a gateway profile, no gateway GSTIN in output, and --live exit 3."""
+    import tempfile
+
+    fixture_profile = REPO_ROOT / "scripts" / "tests" / "fixtures" / "recon" / "gateway_profile.fixture.json"
+    fixture_gstin = "29AAAAA0000A1Z5"
+    with tempfile.TemporaryDirectory() as tmp:
+        out = Path(tmp)
+        code, out_txt, err = run_cmd([str(SCRIPTS / "razorpay_bank_recon.py"), "--dry-run", "--as-of", "2026-12-25",
+                                      "--profile", str(fixture_profile), "--out-root", str(out)])
+        raw = (out / "razorpay_recon_20261225.json").read_text(encoding="utf-8") if code == 0 else "{}"
+        doc = json.loads(raw)
+        ok = (doc.get("status") == "PENDING" and doc.get("ca_verified") is False
+              and doc.get("counts", {}).get("settlements") == 3 and doc.get("counts", {}).get("journal_entries_pending") == 3
+              and doc.get("counts", {}).get("payment_entries") == 1 and doc.get("counts", {}).get("unmatched_bank_lines") == 1)
+        leaked = fixture_gstin in raw
+        record("PASS" if ok and not leaked else "FAIL",
+               "Razorpay recon dry-run: 3 balanced PENDING JEs, 1 B2B Payment Entry, 1 unmatched bank line (ca_verified false)",
+               "" if ok and not leaked else f"exit {code}; leaked={leaked}; {(err or out_txt).strip()[:200]}")
+
+        code, out_txt, err = run_cmd([str(SCRIPTS / "razorpay_bank_recon.py"), "--dry-run", "--as-of", "2026-12-25",
+                                      "--profile", str(out / "no_such_profile.json"), "--out-root", str(out)])
+        doc = json.loads((out / "razorpay_recon_20261225.json").read_text(encoding="utf-8")) if code == 0 else {}
+        ok = doc.get("counts", {}).get("journal_entries_blocked") == 3 and doc.get("gateway_gstin_status") == "BLOCKED_PROFILE_ABSENT"
+        record("PASS" if ok else "FAIL", "Razorpay recon with no gateway profile blocks every JE (GST split BLOCKED)",
+               "" if ok else f"exit {code}; {(err or out_txt).strip()[:200]}")
+        code, out_txt, err = run_cmd([str(SCRIPTS / "razorpay_bank_recon.py"), "--live"])
+        record("PASS" if code == 3 and "REFUSED" in out_txt else "FAIL", "Razorpay recon --live is refused (exit 3)")
+
+        code, out_txt, err = run_cmd([str(SCRIPTS / "rto_claims_prep.py"), "--dry-run", "--as-of", "2026-12-25",
+                                      "--out-root", str(out)])
+        doc = json.loads((out / "rto_claims_20261225.json").read_text(encoding="utf-8")) if code == 0 else {}
+        counts = doc.get("bucket_counts", {})
+        ok = (doc.get("status") == "PENDING" and doc.get("claims_drafted") == 3
+              and counts == {"RESELLABLE": 1, "REFURBISHABLE": 1, "WRITE_OFF_CLAIM": 6})
+        record("PASS" if ok else "FAIL",
+               "RTO claims dry-run: 3 PENDING Safe-T, SPF and Meesho drafts; buckets 1 / 1 / 6",
+               "" if ok else f"exit {code}; counts {counts}; {(err or out_txt).strip()[:200]}")
+        code, out_txt, err = run_cmd([str(SCRIPTS / "rto_claims_prep.py"), "--live"])
+        record("PASS" if code == 3 and "REFUSED" in out_txt else "FAIL", "RTO claims --live is refused (exit 3)")
+
+
 def check_deploy_executor_units() -> None:
     """Executor unit files exist, run --live, use a 15-minute interval, and install.sh ships them disabled."""
     svc = REPO_ROOT / "deploy" / "opalcom-executor.service"
@@ -1034,6 +1077,7 @@ def main(argv: list[str] | None = None) -> int:
     check_image_sync()
     check_growth_ops()
     check_advanced_scaling()
+    check_cash_and_returns()
     check_inspect_fixtures()
     pending = check_dry_runs()
     pending += check_full_cycle()

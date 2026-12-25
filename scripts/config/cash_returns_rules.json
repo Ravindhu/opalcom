@@ -1,0 +1,42 @@
+{
+  "_note": "Structural defaults for the Razorpay reconciler and the RTO grading and claim drafts. Account and warehouse names are placeholders until checked against the ERPNext chart and warehouse tree. Not a tax determination (D9).",
+  "ca_verified": false,
+  "razorpay": {
+    "penny_tolerance_inr": "0.50",
+    "gst_on_fee_pct": "18",
+    "accounts": {
+      "clearing": "Razorpay Clearing - OPL",
+      "bank": "Bank - OPL",
+      "gateway_charges": "Payment Gateway Charges - OPL",
+      "input_igst": "Input GST IGST - OPL",
+      "input_cgst": "Input GST CGST - OPL",
+      "input_sgst": "Input GST SGST - OPL"
+    },
+    "unverified_items": [
+      "ERPNext account names above are placeholders; confirm against the chart of accounts.",
+      "Posting model for B2C collections (sales invoice against Razorpay Clearing) is a CA item; the settlement JE credits clearing with gross collections.",
+      "GST on gateway fee is ITC-eligible only after CA review (CLAUDE.md §3A; gst_rules.json blocked_itc_categories)."
+    ]
+  },
+  "rto": {
+    "claim_lead_hours": 12,
+    "source_warehouse": "Returns Transit - OPL",
+    "claim_paths": {
+      "AMAZON": "AMAZON_SAFE_T",
+      "FLIPKART": "FLIPKART_SPF",
+      "MEESHO": "MEESHO_CLAIM"
+    },
+    "conditions": {
+      "OK_SEALED": {"bucket": "RESELLABLE", "defect": "NONE", "warehouse": "Good Warehouse - OPL"},
+      "OPENED_USED_GOOD": {"bucket": "REFURBISHABLE", "defect": "NONE", "warehouse": "QC Repack Warehouse - OPL"},
+      "OPENED_DAMAGED": {"bucket": "WRITE_OFF_CLAIM", "defect": "DAMAGED_TRANSIT", "warehouse": "Write-Off Claim Warehouse - OPL"},
+      "EMPTY_BOX": {"bucket": "WRITE_OFF_CLAIM", "defect": "EMPTY_BOX", "warehouse": "Write-Off Claim Warehouse - OPL"},
+      "WRONG_ITEM": {"bucket": "WRITE_OFF_CLAIM", "defect": "WRONG_ITEM_RETURNED", "warehouse": "Write-Off Claim Warehouse - OPL"}
+    },
+    "unverified_items": [
+      "Warehouse names are placeholders; confirm against the ERPNext warehouse tree.",
+      "Claim windows (48h to 72h) come from the marketplace; the fixture dates are synthetic.",
+      "Safe-T, SPF and Meesho claim field names are not checked against the seller portals."
+    ]
+  }
+}
