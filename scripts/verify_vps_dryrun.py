@@ -788,6 +788,37 @@ def check_owner_decisions_and_safe_pause() -> None:
         record("PASS" if ok else "FAIL", "Safe Pause: status is clear after resume (exit 0)")
 
 
+def check_crossrun_channel_dedupe() -> None:
+    """Meesho and Flipkart ingest twice on the same temp CSV (fake IDs): the second run must be NOTHING_NEW and
+    must not write a second proposal. Temporary folders only; dry-run only."""
+    import csv
+    import tempfile
+
+    mappings = json.loads((SCRIPTS / "config" / "channel_mappings.json").read_text(encoding="utf-8"))
+    with tempfile.TemporaryDirectory() as tmp:
+        tmp = Path(tmp)
+        for channel in ("meesho", "flipkart"):
+            req = mappings[channel]["required"]
+            csv_path = tmp / f"{channel}_orders.csv"
+            with csv_path.open("w", newline="", encoding="utf-8") as fh:
+                writer = csv.writer(fh)
+                writer.writerow([req["channel_order_id"], req["sku"], req["quantity"], req["order_date"], req["amount"]])
+                writer.writerow(["FAKE-VER-0001", "FAKE-SKU-A", "1", "10/12/2026", "499.00"])
+            staging = tmp / f"staging_{channel}"
+            staging.mkdir()
+            args = [str(SCRIPTS / f"sync_{channel}_csv.py"), "--input", str(csv_path), "--staging-dir", str(staging)]
+            code1, out1, err1 = run_cmd(args)
+            code2, out2, err2 = run_cmd(args)
+            first, second = parse_json(out1) or {}, parse_json(out2) or {}
+            proposals = len(list(staging.glob("*.json")))
+            ok = (code1 == 0 and first.get("status") == "PENDING" and code2 == 0
+                  and second.get("status") == "NOTHING_NEW" and proposals == 1)
+            record("PASS" if ok else "FAIL",
+                   f"{channel} cross-run dedupe: re-running the same export stages nothing new (NOTHING_NEW, one proposal)",
+                   "" if ok else f"codes {code1},{code2}; statuses {first.get('status')},{second.get('status')}; "
+                                 f"proposals {proposals}; {(err1 or err2).strip()[:160]}")
+
+
 def check_final_gap_closure() -> None:
     """Final gap closure: digest acknowledgement staging and live refusal, the CA review pack (bundles, refuses a
     ca_verified true source), the Amazon SP-API adapter (idempotent dry-run, live refused), and holiday-mode payloads
@@ -1312,6 +1343,7 @@ def main(argv: list[str] | None = None) -> int:
     check_live_bridge_tools()
     check_owner_decisions_and_safe_pause()
     check_final_gap_closure()
+    check_crossrun_channel_dedupe()
     check_inspect_fixtures()
     pending = check_dry_runs()
     pending += check_full_cycle()

@@ -84,7 +84,7 @@ Refused (exit 3, nothing written): any source that claims `ca_verified: true`, a
 
 Dry-run only. Input is an SP-API Orders payload (fixture or a saved response). It normalises FBA (`AFN`) and merchant-fulfilled (`MFN`, including Easy Ship) lines through the shared ingest, stages a PENDING `ORDER_IMPORT`, and skips Canceled orders.
 
-- **Idempotent across runs:** a line already staged as an `amazon` `ORDER_IMPORT` is skipped (keyed on `AmazonOrderId` and `SellerSKU`). Within one file, duplicates are skipped by `channel_ingest`.
+- **Idempotent across runs:** for every channel (`amazon`, `meesho`, `flipkart`, `webstore`), a line already in a PENDING or APPROVED `ORDER_IMPORT` for that channel is skipped, keyed on `channel_order_id` and `sku` via `channel_ingest.staged_keys()`. A REJECTED proposal does not block re-ingest. Within one file, duplicates are skipped by `channel_ingest`. Re-uploading the same export returns `NOTHING_NEW` and writes no proposal.
 - **`--live` exits 3** unless `OPALCOM_LIVE_ENABLED=1`, `AMAZON_SP_REFRESH_TOKEN`, `AMAZON_SP_CLIENT_ID` and `AMAZON_SP_CLIENT_SECRET` are present and not placeholders. Even then it is refused, because the field mapping is unverified and no live fetch client exists in this build (O3).
 
 ## 7. Holiday-mode payloads for Safe Pause (`scripts/marketplace_holiday_mode.py`, PRD FR-20)

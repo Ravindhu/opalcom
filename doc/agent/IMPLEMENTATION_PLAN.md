@@ -50,7 +50,7 @@ Not built, by design: COD confirmation firewall, drawing-power statement, return
 
 - `doc/agent/README.md` MVP table was stale. Fixed in F5.
 - UTR matching is shared (`utr_match.py`). The two reconcilers still differ on tolerance: the gateway keeps its documented ₹1.00 rule (tested at the boundary); Razorpay uses ₹0.50. Unifying them changes gateway outcomes at the boundary, so it needs an owner decision. Full merge of the two reconcilers still waits for the Razorpay field keys (O5).
-- Cross-run duplicate protection exists only for Amazon. Meesho and Flipkart imports deduplicate within one file, so re-uploading the same export stages it twice. Extend the Amazon approach to them.
+- Resolved: cross-run duplicate protection now covers Meesho, Flipkart, webstore and Amazon through one helper, `channel_ingest.staged_keys()`. A re-upload of the same export returns `NOTHING_NEW` and stages nothing. REJECTED proposals do not block re-ingest; PENDING and APPROVED ones do. Keys are scoped per channel.
 - Rate cards (`data/rate_cards/*.json`) and the channel mappings are placeholders (`verified: false`). Every marketplace fee output depends on them and must stay gated until the owner loads verified values.
 - `scripts/config/export_rules.json` has `TODO_LUT_ARN` and `TODO_AD_CODE`. Export blockers are intended until the CA enters the real values.
 - Razorpay Settings and Payment Gateway field keys are not verified against a live schema (labels are confirmed; see `skills/erpnext-payments-setup`).
@@ -88,6 +88,8 @@ Not built, by design: COD confirmation firewall, drawing-power statement, return
 ## 8. Fix log
 
 - Final gap closure (on `e25319f`): Telegram digest Acknowledge button resets the 48-hour D10 clock (not a resume). Shared UTR matcher used by both reconcilers. Monthly CA review pack with manifest, SHA-256 and checklist, refusing any ca_verified true source. Amazon SP-API dry-run adapter with cross-run idempotency, live refused (exit 3). Holiday-mode payloads staged on pause, live and apply refused. Test file `test_final_gap_closure.py` (28 tests). Also corrected a pause test from the previous round that assumed nothing was staged while paused.
+
+- Cross-run ingest dedupe (on `234a460`): `channel_ingest.staged_keys()` is the single implementation, used by Meesho, Flipkart, webstore and Amazon (`sync_amazon_spapi.py` now calls it). Re-uploading the same export stages nothing new; overlapping files stage only the new orders; REJECTED proposals do not block. Tests in `test_crossrun_dedupe.py` (6 tests). Verifier gained a Meesho and Flipkart double-run check.
 
 Filled in as each fix lands.
 

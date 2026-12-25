@@ -72,6 +72,28 @@ def parse_order_date(text: str) -> date:
     raise ValueError(f"order_date not recognised: {text!r}")
 
 
+def staged_keys(staging_dir: Path, channel: str) -> set[tuple[str, str]]:
+    """Cross-run idempotency (FR-07). The (channel_order_id, sku) pairs already in an ORDER_IMPORT proposal for this
+    channel that is still PENDING or APPROVED. A REJECTED proposal does not count: nothing was imported from it,
+    so the same file may be uploaded again."""
+    seen: set[tuple[str, str]] = set()
+    if not staging_dir.exists():
+        return seen
+    for path in staging_dir.glob("*.json"):
+        try:
+            record = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        if record.get("action_type") != "ORDER_IMPORT" or record.get("status") == "REJECTED":
+            continue
+        payload = record.get("payload") or {}
+        if payload.get("channel") != channel:
+            continue
+        for order in payload.get("orders", []):
+            seen.add((order["channel_order_id"], order["sku"]))
+    return seen
+
+
 def normalise(rows: list[dict[str, str]], mapping: dict, channel: str) -> IngestResult:
     """Validate and de-duplicate rows. Duplicate key is (channel_order_id, sku)."""
     req = mapping["required"]
@@ -153,16 +175,27 @@ def run(channel: str, argv: list[str]) -> int:
         return 2
 
     result = normalise(rows, mapping, channel)
+    valid = list(result.orders)
+    already = staged_keys(args.staging_dir, channel)
+    fresh = [o for o in valid if (o["channel_order_id"], o["sku"]) not in already]
+    result.orders = fresh
     run_id = new_run_id(f"{channel}-orders")
+    if fresh:
+        status = "PENDING"
+    elif valid:
+        status = "NOTHING_NEW"  # every valid line was already staged by an earlier run
+    else:
+        status = "NO_VALID_ROWS"
     summary: dict = {
         "run_id": run_id,
         "channel": channel,
         "input": args.input.name,
         "rows_read": len(rows),
-        "orders_valid": len(result.orders),
+        "orders_valid": len(fresh),
         "duplicates_skipped": result.duplicates_skipped,
+        "already_staged_skipped": len(valid) - len(fresh),
         "exceptions": result.exceptions,
-        "status": "PENDING" if result.orders else "NO_VALID_ROWS",
+        "status": status,
     }
     if not mapping.get("verified", False):
         summary["warning"] = "column mapping is provisional; verify against a real export before live use"

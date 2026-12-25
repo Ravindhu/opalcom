@@ -20,7 +20,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from approval_store import live_enabled  # noqa: E402
-from channel_ingest import DEFAULT_MAPPINGS, normalise  # noqa: E402
+from channel_ingest import DEFAULT_MAPPINGS, normalise, staged_keys  # noqa: E402
 from common import DEFAULT_STAGING_DIR, REPO_ROOT, load_env, new_run_id, write_pending_proposal  # noqa: E402
 from send_digest import is_placeholder  # noqa: E402
 
@@ -52,26 +52,6 @@ def flatten(payload: dict) -> tuple[list[dict], int]:
                 "FulfillmentChannel": str(order.get("FulfillmentChannel", "")),
             })
     return rows, skipped
-
-
-def already_staged(staging_dir: Path) -> set[tuple[str, str]]:
-    """(AmazonOrderId, SellerSKU) pairs in PENDING or approved amazon ORDER_IMPORT proposals already in staging."""
-    seen: set[tuple[str, str]] = set()
-    if not staging_dir.exists():
-        return seen
-    for path in staging_dir.glob("*.json"):
-        try:
-            record = json.loads(path.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            continue
-        if record.get("action_type") != "ORDER_IMPORT":
-            continue
-        payload = record.get("payload") or {}
-        if payload.get("channel") != CHANNEL:
-            continue
-        for order in payload.get("orders", []):
-            seen.add((order["channel_order_id"], order["sku"]))
-    return seen
 
 
 def credentials_present(env: dict) -> list[str]:
@@ -106,7 +86,7 @@ def run(argv: list[str] | None = None, *, env: dict | None = None) -> int:
     payload = json.loads(args.input.read_text(encoding="utf-8"))
     rows, canceled = flatten(payload)
     result = normalise(rows, mapping, CHANNEL)
-    staged = already_staged(args.staging_dir)
+    staged = staged_keys(args.staging_dir, CHANNEL)
     fresh = [o for o in result.orders if (o["channel_order_id"], o["sku"]) not in staged]
     summary = {"channel": CHANNEL, "input": args.input.name, "rows_read": len(rows), "canceled_orders_skipped": canceled,
                "orders_valid": len(fresh), "duplicates_skipped": result.duplicates_skipped,
