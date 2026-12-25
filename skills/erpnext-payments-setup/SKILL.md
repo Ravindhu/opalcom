@@ -28,15 +28,24 @@ OPALCOM_LIVE_ENABLED=1 python3 scripts/setup_erpnext_payments.py --apply
 
 ## 1. Install the Frappe payments app (one time, on the server)
 
-The DocTypes `Razorpay Settings`, `Payment Gateway` and `Payment Gateway Account` come from the Frappe `payments` app. If
-they are missing, `--apply` refuses and prints this helper. It does not run it:
+DocType ownership, checked against the upstream sources in `config/erp_payments.json` (`source_notes`):
+- `Payment Gateway` is owned by the Frappe `payments` app. If it is missing, `--apply` refuses and prints the helper below.
+  The helper is printed, never run.
+- `Payment Gateway Account` is ERPNext core. It has a required link to `Payment Gateway`, so the gateway must exist first.
+- `Razorpay Settings` is set up under Integrations > RazorPay Settings (see the ERPNext Razorpay integration guide). If it is
+  missing, `--apply` refuses. Confirm which app supplies it on the site before you install anything.
+- `Mode of Payment`, `Account` and `Webshop Settings` are ERPNext core.
 
 ```
 bench get-app payments && bench install-app payments
 ```
 
-Run it on the server, in the bench directory, on the site's bench. Then run `--apply` again. Check the bench directory and
-site name before you run it.
+Run it on the server, in the bench directory, on the site's bench. Check the bench directory and site name first. Then run
+`--apply` again. Only a missing payments-app DocType triggers the helper. A missing core DocType refuses without it, and the
+output says to check the ERPNext version.
+
+**Razorpay is INR-only.** The Razorpay integration works only for a company whose currency is INR. Confirm the company
+currency before apply.
 
 ## 2. What the provisioner creates or sets
 
@@ -52,6 +61,11 @@ Each step is create-if-missing or a field set. A second run changes nothing that
 | Mode of Payment | `Cash on Delivery (COD)` | Type Cash, with the COD clearing ledger for the company |
 | Razorpay Settings | `api_key` and `api_secret` | Read from `RAZORPAY_KEY_ID` and `RAZORPAY_KEY_SECRET` at apply time only |
 | Webshop Settings | `enable_checkout = 1`, `payment_gateway_account = Razorpay - INR`, `payment_success_url = /orders` | Field set |
+
+**Existing records:** enabling the Razorpay integration in ERPNext creates a Payment Gateway, a Bank-type account head and a
+Payment Gateway Account on its own. Check the site for these before apply. The provisioner creates only records that are
+missing by exact name. If the integration already made a `Razorpay - INR` account under another name, the provisioner adds a
+second one. Remove or rename the duplicate in ERPNext first.
 
 The `<abbr>` suffix comes from `ERP_COMPANY_ABBR`. The company is `COMPANY_IMPORTER_NAME`. Both are in `.env`, and both
 placeholders refuse apply.
@@ -84,17 +98,23 @@ ledger, then clear it against the courier's remittance statement as it arrives.
 The reconciliation itself is handled by the existing courier and settlement scripts. This provisioner only creates the
 ledgers and the mode of payment.
 
-## 5. Unverified items (confirm before `--apply`)
+## 5. Open items (confirm before `--apply`)
 
-- The parent account group names: Bank Accounts, Accounts Receivable and Indirect Expenses. These are the standard names;
-  confirm them on the site.
-- The field keys for Payment Gateway, Payment Gateway Account, Razorpay Settings and Mode of Payment. None is checked against
-  the live DocType schema.
-- Payment Gateway Account naming (`Razorpay - INR`). The autoname rule is assumed.
-- Cash on Delivery has no settings DocType in config. Confirm what ERPNext expects for a COD gateway.
-- The Webshop Settings field names. None is checked against the live site.
+Settled from upstream sources:
+- Payment Gateway belongs to the payments app. Payment Gateway Account is ERPNext core, with a required link to Payment Gateway.
+- Razorpay works only for INR companies. The integration creates a Payment Gateway, a bank account head and a Payment Gateway Account on its own.
+- The Razorpay setup fields are labelled API Key and API Secret. The provisioner uses the keys `api_key` and `api_secret`.
 
-Run `--dry-run` first. Check the plan against the live DocType schema before `--apply`.
+Still open (owner or live-site input):
+- **Razorpay webhook URL.** Needs the production HTTPS domain, which is not in the repo. Set it in the Razorpay dashboard for
+  the events `payment.captured` and `order.paid`. Record the domain in the company profile, not here.
+- **Field keys** for Razorpay Settings (`api_key` and `api_secret`), Payment Gateway, Payment Gateway Account, Mode of Payment and Webshop Settings. The labels are confirmed; the schema keys are not. Check them against the live DocType definitions.
+- **Parent account group names** (Bank Accounts, Accounts Receivable, Indirect Expenses). Standard ERPNext names; confirm on the site.
+- **Payment Gateway Account naming** (`Razorpay - INR`). The autoname rule is assumed.
+- **Cash on Delivery gateway.** No settings DocType in config. Confirm what ERPNext expects for a COD gateway.
+- **Webshop Settings field names** (enable_checkout, payment_gateway_account, payment_success_url). Not checked against the live site.
+
+Run `--dry-run` first, and check the plan against the live DocType schema before `--apply`.
 
 ## 6. Verification
 

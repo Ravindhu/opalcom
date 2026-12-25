@@ -1,28 +1,86 @@
 {
-  "_note": "ERPNext payments and webshop setup. Names and field keys are UNVERIFIED against the live site until checked (see unverified_items). The company legal name comes from COMPANY_IMPORTER_NAME and the abbreviation from ERP_COMPANY_ABBR in .env. Placeholders refuse --apply.",
+  "_note": "ERPNext payments and webshop setup. DocType ownership is checked against the upstream sources in source_notes. Field keys and parent group names are still UNVERIFIED against a live site (unverified_items). The company legal name comes from COMPANY_IMPORTER_NAME and the abbreviation from ERP_COMPANY_ABBR in .env. Placeholders refuse --apply.",
   "currency": "INR",
   "ledgers": [
-    {"account_name": "Razorpay Clearing Account", "parent": "Bank Accounts", "root_type": "Asset", "account_type": "Bank"},
-    {"account_name": "COD Courier Remittance Clearing", "parent": "Accounts Receivable", "root_type": "Asset", "account_type": ""},
-    {"account_name": "Payment Gateway Charges", "parent": "Indirect Expenses", "root_type": "Expense", "account_type": ""}
+    {
+      "account_name": "Razorpay Clearing Account",
+      "parent": "Bank Accounts",
+      "root_type": "Asset",
+      "account_type": "Bank"
+    },
+    {
+      "account_name": "COD Courier Remittance Clearing",
+      "parent": "Accounts Receivable",
+      "root_type": "Asset",
+      "account_type": ""
+    },
+    {
+      "account_name": "Payment Gateway Charges",
+      "parent": "Indirect Expenses",
+      "root_type": "Expense",
+      "account_type": ""
+    }
   ],
   "payment_gateways": [
-    {"gateway": "Razorpay", "gateway_settings": "Razorpay Settings", "gateway_controller": "Razorpay",
-     "gateway_account_name": "Razorpay - INR", "clearing_account": "Razorpay Clearing Account", "is_default": 1},
-    {"gateway": "Cash on Delivery", "gateway_settings": "", "gateway_controller": "Cash on Delivery",
-     "gateway_account_name": "Cash on Delivery - INR", "clearing_account": "COD Courier Remittance Clearing", "is_default": 0}
+    {
+      "gateway": "Razorpay",
+      "gateway_settings": "Razorpay Settings",
+      "gateway_controller": "Razorpay",
+      "gateway_account_name": "Razorpay - INR",
+      "clearing_account": "Razorpay Clearing Account",
+      "is_default": 1
+    },
+    {
+      "gateway": "Cash on Delivery",
+      "gateway_settings": "",
+      "gateway_controller": "Cash on Delivery",
+      "gateway_account_name": "Cash on Delivery - INR",
+      "clearing_account": "COD Courier Remittance Clearing",
+      "is_default": 0
+    }
   ],
-  "mode_of_payment": {"name": "Cash on Delivery (COD)", "type": "Cash", "clearing_account": "COD Courier Remittance Clearing"},
-  "razorpay_settings": {"api_key_env": "RAZORPAY_KEY_ID", "api_secret_env": "RAZORPAY_KEY_SECRET"},
-  "webshop_settings": {"enable_checkout": 1, "payment_gateway_account": "Razorpay - INR", "payment_success_url": "/orders"},
-  "required_payments_doctypes": ["Razorpay Settings", "Payment Gateway", "Payment Gateway Account"],
+  "mode_of_payment": {
+    "name": "Cash on Delivery (COD)",
+    "type": "Cash",
+    "clearing_account": "COD Courier Remittance Clearing"
+  },
+  "razorpay_settings": {
+    "api_key_env": "RAZORPAY_KEY_ID",
+    "api_secret_env": "RAZORPAY_KEY_SECRET"
+  },
+  "webshop_settings": {
+    "enable_checkout": 1,
+    "payment_gateway_account": "Razorpay - INR",
+    "payment_success_url": "/orders"
+  },
   "bench_helper": "bench get-app payments && bench install-app payments",
-  "webhook_events": ["payment.captured", "order.paid"],
+  "webhook_events": [
+    "payment.captured",
+    "order.paid"
+  ],
   "unverified_items": [
-    "Account parent group names (Bank Accounts, Accounts Receivable, Indirect Expenses) are the standard ERPNext names; confirm on the live site.",
-    "Payment Gateway, Payment Gateway Account, Razorpay Settings and Mode of Payment field keys are not checked against the live DocType schema.",
+    "Parent account group names (Bank Accounts, Accounts Receivable, Indirect Expenses) are the standard ERPNext names; confirm on the live site.",
+    "Field keys api_key and api_secret on Razorpay Settings match the labels API Key and API Secret. The keys themselves are not confirmed against the live schema.",
+    "Payment Gateway, Payment Gateway Account and Mode of Payment field keys are not checked against the live DocType schema.",
     "Payment Gateway Account naming (Razorpay - INR) is assumed; confirm the autoname rule.",
-    "Cash on Delivery gateway has no settings doctype in config; confirm what ERPNext expects.",
-    "Webshop Settings field names (enable_checkout, payment_gateway_account, payment_success_url) are not checked against the live site."
+    "The Cash on Delivery gateway has no settings DocType in config; confirm what ERPNext expects.",
+    "Webshop Settings field names (enable_checkout, payment_gateway_account, payment_success_url) are not checked against the live site.",
+    "The Razorpay webhook URL is owner input: it needs the production HTTPS domain, which is not in the repo."
+  ],
+  "payments_app_doctypes": [
+    "Payment Gateway",
+    "Razorpay Settings"
+  ],
+  "erpnext_core_doctypes": [
+    "Account",
+    "Payment Gateway Account",
+    "Mode of Payment",
+    "Webshop Settings"
+  ],
+  "razorpay_integration_note": "Enabling the Razorpay integration in ERPNext creates a Payment Gateway, a Bank-type account head and a Payment Gateway Account on its own. Check for existing records before apply. The provisioner only creates records that are missing by exact name.",
+  "currency_constraint": "Razorpay works only for a company whose currency is INR.",
+  "source_notes": [
+    "https://github.com/frappe/erpnext/issues/54429: Payment Gateway belongs to the payments app; Payment Gateway Account is ERPNext core and has a required link to Payment Gateway.",
+    "https://docs.frappe.io/erpnext/razorpay-integration.md: setup path Integrations > RazorPay Settings; fields labelled API Key and API Secret; INR-only; creates Payment Gateway, bank account head and Payment Gateway Account."
   ]
 }

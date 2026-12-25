@@ -162,7 +162,9 @@ def run(argv: list[str] | None = None, *, env=None, client: ErpClient | None = N
             "secrets": {name: ("set" if not is_placeholder(env.get(name, "")) else "missing")
                         for name in (cfg["razorpay_settings"]["api_key_env"], cfg["razorpay_settings"]["api_secret_env"])},
             "company_placeholders": company_problems(env),
-            "bench_helper_if_doctypes_missing": bench_helper(cfg),
+            "bench_helper_if_payments_app_missing": bench_helper(cfg),
+            "doctypes_checked_on_apply": cfg["payments_app_doctypes"] + cfg["erpnext_core_doctypes"],
+            "razorpay_integration_note": cfg["razorpay_integration_note"],
             "webhook_events": cfg["webhook_events"],
             "unverified_note": "Field keys and parent group names are not checked against the live ERP.",
         }
@@ -188,15 +190,23 @@ def run(argv: list[str] | None = None, *, env=None, client: ErpClient | None = N
     except ErpError as exc:
         print(json.dumps({"status": "REFUSED", "reason": str(exc)}, indent=2))
         return EXIT_REFUSED
+    required = cfg["payments_app_doctypes"] + cfg["erpnext_core_doctypes"]
     try:
-        absent = [dt for dt in cfg["required_payments_doctypes"] if not erp.doctype_exists(dt)]
+        absent = [dt for dt in required if not erp.doctype_exists(dt)]
     except ErpError as exc:
         print(json.dumps({"status": "FAILED", "reason": str(exc)}, indent=2))
         return EXIT_FAILED
     if absent:
-        print(json.dumps({"status": "REFUSED", "reason": "payments DocTypes are not installed on the site",
-                          "missing_doctypes": absent, "bench_helper": bench_helper(cfg),
-                          "note": "The helper is printed, not run. Run it on the server, then apply again."}, indent=2))
+        app_gap = [dt for dt in absent if dt in cfg["payments_app_doctypes"]]
+        body = {"status": "REFUSED", "missing_doctypes": absent,
+                "reason": "required DocTypes are not installed on the site"}
+        if app_gap:
+            body["bench_helper"] = bench_helper(cfg)
+            body["note"] = ("The payments app is not installed. The helper is printed, not run. Run it on the server, then "
+                            "apply again.")
+        else:
+            body["note"] = "These DocTypes are ERPNext core. Check the ERPNext version on the site."
+        print(json.dumps(body, indent=2))
         return EXIT_REFUSED
     try:
         results = apply_plan(resolve_secrets(steps, env), erp, cfg)

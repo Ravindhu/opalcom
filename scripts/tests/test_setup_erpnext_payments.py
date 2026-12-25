@@ -122,7 +122,7 @@ class DryRunTests(unittest.TestCase):
 
     def test_bench_helper_is_in_the_plan_as_text_only(self):
         plan = dry_plan()
-        self.assertEqual(plan["bench_helper_if_doctypes_missing"],
+        self.assertEqual(plan["bench_helper_if_payments_app_missing"],
                          "bench get-app payments && bench install-app payments")
 
 
@@ -225,6 +225,16 @@ class ApplyGateTests(unittest.TestCase):
         self.assertEqual(body["bench_helper"], "bench get-app payments && bench install-app payments")
         self.assertEqual(site.writes(), [])
 
+    def test_missing_erpnext_core_doctype_is_refused_without_a_bench_helper(self):
+        site = FakeSite(doctypes=ALL_DOCTYPES - {"Payment Gateway Account"})
+        with mock.patch.dict(os.environ, GOOD_ENV, clear=True):
+            code, out = run_quiet(["--apply"], GOOD_ENV, client=client_for(site))
+        body = json.loads(out)
+        self.assertEqual(code, setup.EXIT_REFUSED)
+        self.assertEqual(body["missing_doctypes"], ["Payment Gateway Account"])
+        self.assertNotIn("bench_helper", body)
+        self.assertEqual(site.writes(), [])
+
     def test_there_is_no_live_flag_on_this_script(self):
         with self.assertRaises(SystemExit):
             with contextlib.redirect_stderr(io.StringIO()):
@@ -271,6 +281,17 @@ class ApplyIdempotencyTests(unittest.TestCase):
         _, out = self.apply(site)
         self.assertNotIn("fixture-erp-secret", out)
         self.assertNotIn("fixture-erp-key", out)
+
+
+class DoctypeOwnershipTests(unittest.TestCase):
+    def test_payment_gateway_is_payments_app_and_account_is_erpnext_core(self):
+        self.assertIn("Payment Gateway", CFG["payments_app_doctypes"])
+        self.assertIn("Payment Gateway Account", CFG["erpnext_core_doctypes"])
+        self.assertNotIn("Payment Gateway Account", CFG["payments_app_doctypes"])
+
+    def test_razorpay_is_inr_only_and_the_integration_note_is_kept(self):
+        self.assertIn("INR", CFG["currency_constraint"])
+        self.assertIn("Payment Gateway", CFG["razorpay_integration_note"])
 
 
 class HygieneTests(unittest.TestCase):
