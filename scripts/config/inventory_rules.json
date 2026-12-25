@@ -1,0 +1,13 @@
+{
+  "_notes": "STRUCTURAL DEFAULTS pending owner review. Velocity weights, buffers and cycle length are planning assumptions, not tax rules.",
+  "status": "PENDING",
+  "velocity_windows_days": {"30": "0.5", "60": "0.3", "90": "0.2"},
+  "safety_buffer_days": 7,
+  "warning_band_days": 15,
+  "order_cycle_days": 30,
+  "unverified_items": [
+    "Velocity weights (50/30/20) and the 7-day safety buffer are planning defaults; owner to confirm.",
+    "Lead times in sku_master.csv are inputs from the supplier record; they are not checked against shipping data.",
+    "Open PO quantities are counted in full, including POs whose ETA falls after the critical date."
+  ]
+}

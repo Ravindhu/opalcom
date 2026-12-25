@@ -1,0 +1,4 @@
+customer_id,customer_name,credit_limit_inr,payment_terms_days,phone,email
+B2B-001,Test Wholesale One,100000.00,30,+910000000101,buyer1@example.invalid
+B2B-002,Test Wholesale Two,50000.00,30,+910000000102,buyer2@example.invalid
+B2B-003,Test Wholesale Three,200000.00,45,+910000000103,buyer3@example.invalid

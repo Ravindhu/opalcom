@@ -456,6 +456,51 @@ def check_image_sync() -> None:
                "" if approved_ok else f"exit {code}; {(err or out_txt).strip()[:200]}")
 
 
+def check_growth_ops() -> None:
+    """Growth and ops dry-runs (inventory ROP, WhatsApp engine, B2B credit, studio prep): PENDING outputs, fixture counts,
+    and --live refused with exit 3 for each script."""
+    import tempfile
+
+    with tempfile.TemporaryDirectory() as tmp:
+        out = Path(tmp)
+        code, out_txt, err = run_cmd([str(SCRIPTS / "inventory_forecast.py"), "--dry-run", "--as-of", "2026-12-25",
+                                      "--out-root", str(out)])
+        doc = json.loads((out / "po_reorder_20261225.json").read_text(encoding="utf-8")) if code == 0 else {}
+        ok = doc.get("status") == "PENDING" and doc.get("total_order_value_inr") == "4500.00" and len(doc.get("po_lines", [])) == 1
+        record("PASS" if ok else "FAIL", "inventory ROP dry-run stages one PENDING PO line (SKU-C-03, INR 4500.00)",
+               "" if ok else f"exit {code}; {(err or out_txt).strip()[:200]}")
+        code, out_txt, err = run_cmd([str(SCRIPTS / "inventory_forecast.py"), "--live"])
+        record("PASS" if code == 3 and "REFUSED" in out_txt else "FAIL", "inventory forecaster --live is refused (exit 3)")
+
+        code, out_txt, err = run_cmd([str(SCRIPTS / "whatsapp_support_engine.py"), "--dry-run", "--as-of", "2026-12-25",
+                                      "--out-root", str(out)])
+        doc = json.loads((out / "whatsapp_support_20261225.json").read_text(encoding="utf-8")) if code == 0 else {}
+        ok = doc.get("status") == "PENDING" and len(doc.get("outbound_templates", [])) == 4 and len(doc.get("inbound_drafts", [])) == 5
+        record("PASS" if ok else "FAIL", "WhatsApp engine dry-run: 4 template payloads, 5 PENDING inbound drafts",
+               "" if ok else f"exit {code}; {(err or out_txt).strip()[:200]}")
+        code, out_txt, err = run_cmd([str(SCRIPTS / "whatsapp_support_engine.py"), "--live"])
+        record("PASS" if code == 3 and "REFUSED" in out_txt else "FAIL", "WhatsApp engine --live is refused (exit 3)")
+
+        code, out_txt, err = run_cmd([str(SCRIPTS / "b2b_credit_guard.py"), "--dry-run", "--as-of", "2026-12-25",
+                                      "--out-root", str(out)])
+        doc = json.loads((out / "b2b_credit_20261225.json").read_text(encoding="utf-8")) if code == 0 else {}
+        ok = doc.get("status") == "PENDING" and doc.get("hold_count") == 1 and doc.get("reminder_count") == 3
+        record("PASS" if ok else "FAIL", "B2B credit guard dry-run: 1 dispatch hold (PENDING override), 3 reminder drafts",
+               "" if ok else f"exit {code}; {(err or out_txt).strip()[:200]}")
+        code, out_txt, err = run_cmd([str(SCRIPTS / "b2b_credit_guard.py"), "--live"])
+        record("PASS" if code == 3 and "REFUSED" in out_txt else "FAIL", "B2B credit guard --live is refused (exit 3)")
+
+        code, out_txt, err = run_cmd([str(SCRIPTS / "studio_photo_prep.py"), "--dry-run", "--as-of", "2026-12-25",
+                                      "--out-root", str(out)])
+        doc = json.loads((out / "studio_prep_20261225.json").read_text(encoding="utf-8")) if code == 0 else {}
+        counts = doc.get("counts", {})
+        ok = counts == {"PENDING": 2, "REJECTED_NO_SUBJECT": 1, "REJECTED_QUALITY": 1}
+        record("PASS" if ok else "FAIL", "studio prep dry-run: 2 PENDING mains, 1 no-subject and 1 size rejection",
+               "" if ok else f"exit {code}; counts {counts}; {(err or out_txt).strip()[:200]}")
+        code, out_txt, err = run_cmd([str(SCRIPTS / "studio_photo_prep.py"), "--live"])
+        record("PASS" if code == 3 and "REFUSED" in out_txt else "FAIL", "studio prep --live is refused (exit 3)")
+
+
 def check_deploy_executor_units() -> None:
     """Executor unit files exist, run --live, use a 15-minute interval, and install.sh ships them disabled."""
     svc = REPO_ROOT / "deploy" / "opalcom-executor.service"
@@ -911,6 +956,7 @@ def main(argv: list[str] | None = None) -> int:
     check_gst_filing_packet()
     check_tds_msme_packets()
     check_image_sync()
+    check_growth_ops()
     check_inspect_fixtures()
     pending = check_dry_runs()
     pending += check_full_cycle()

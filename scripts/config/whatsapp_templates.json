@@ -1,0 +1,21 @@
+{
+  "_notes": "Template names and parameter order are planning defaults. Every template must be approved in WhatsApp Business Manager before any send.",
+  "status": "PENDING",
+  "event_templates": {
+    "ORDER_CONFIRMED": {"template": "order_confirmed", "params": ["first_name", "order_id", "amount_inr"]},
+    "AWB_DISPATCHED": {"template": "awb_dispatched", "params": ["first_name", "order_id", "courier", "awb", "eta"]},
+    "NDR": {"template": "ndr_reattempt_prompt", "params": ["first_name", "order_id", "awb"]},
+    "DELIVERED": {"template": "delivered_feedback", "params": ["first_name", "order_id"]}
+  },
+  "intent_rules": [
+    {"intent": "RETURN_REQUEST", "priority": "HIGH", "pattern": "\\b(return|refund|exchange|damag\\w*|broken|defect\\w*)\\b"},
+    {"intent": "ADDRESS_UPDATE", "priority": "HIGH", "pattern": "\\b(address|pincode|pin code|moved|wrong address)\\b"},
+    {"intent": "REATTEMPT_DELIVERY", "priority": "MEDIUM", "pattern": "\\b(reattempt|re-attempt|redeliver|deliver again|deliver tomorrow|try again)\\b"},
+    {"intent": "B2B_BULK_QUOTE", "priority": "MEDIUM", "pattern": "\\b(bulk|wholesale|dealer|moq|minimum order|quote)\\b"}
+  ],
+  "unverified_items": [
+    "No template is approved in WhatsApp Business Manager yet.",
+    "Cloud API payload layout follows the documented template message shape; it is not checked against a live account.",
+    "Keyword intent rules are a first pass; the promoter reviews every drafted ticket before a reply is sent."
+  ]
+}

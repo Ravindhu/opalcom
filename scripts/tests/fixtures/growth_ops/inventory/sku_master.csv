@@ -1,0 +1,5 @@
+sku,product_name,source,lead_time_days,unit_cost_inr,moq,supplier
+SKU-A-01,Steel Bottle 1L,CHINA_SEA,55,180.00,200,SUP-CN-01
+SKU-B-02,Mailer Box,LOCAL,10,12.00,500,SUP-LOCAL-02
+SKU-C-03,Air Import Clip,CHINA_AIR,21,45.00,100,SUP-CN-03
+SKU-D-04,Slow Mover Lid,LOCAL,14,30.00,50,SUP-LOCAL-04
