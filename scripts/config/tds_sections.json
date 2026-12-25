@@ -1,0 +1,121 @@
+{
+  "_note": "Structural defaults for the monthly TDS packet. NOT a tax determination. Rates and thresholds come from a secondary source (TaxGuru, 2026-12-24) and must be checked by the CA against the Income-tax Act 2025 and notifications (D9).",
+  "ca_verified": false,
+  "new_act_effective": "2026-04-01",
+  "new_act_note": "From 1 April 2026 deductions fall under the Income-tax Act 2025 (new section 393(1), payment codes). Old 194 labels are kept for reference. CA to confirm which reference goes on each challan.",
+  "buyer_turnover_gt_10cr_for_194q": true,
+  "_buyer_turnover_note": "194Q applies only when the buyer's turnover exceeds Rs 10 Cr. This flag is an ASSUMPTION for the CA to set. Set false to switch 194Q off.",
+  "challan_due_day": 7,
+  "sections": {
+    "194C": {
+      "role": "DEDUCT",
+      "new_section": "393(1)[6(i)]",
+      "threshold_model": "SINGLE_OR_AGGREGATE",
+      "single_threshold_inr": "30000.00",
+      "aggregate_threshold_inr": "100000.00",
+      "rates_pct": {
+        "INDIVIDUAL_HUF": "1",
+        "OTHER": "2"
+      },
+      "payment_codes": {
+        "INDIVIDUAL_HUF": "1023",
+        "OTHER": "1024"
+      }
+    },
+    "194H": {
+      "role": "DEDUCT",
+      "new_section": "393(1)[1(ii)]",
+      "threshold_model": "AGGREGATE",
+      "rates_pct": {
+        "ALL": "2"
+      },
+      "payment_codes": {
+        "ALL": "1006"
+      },
+      "aggregate_threshold_inr": "20000.00"
+    },
+    "194I_PM": {
+      "role": "DEDUCT",
+      "new_section": "393(1)[2(ii)]",
+      "threshold_model": "MONTHLY",
+      "monthly_threshold_inr": "50000.00",
+      "rates_pct": {
+        "ALL": "2"
+      },
+      "payment_codes": {
+        "ALL": "1008"
+      },
+      "label": "Rent, plant and machinery"
+    },
+    "194I_LB": {
+      "role": "DEDUCT",
+      "new_section": "393(1)[2(ii)]",
+      "threshold_model": "MONTHLY",
+      "monthly_threshold_inr": "50000.00",
+      "rates_pct": {
+        "ALL": "10"
+      },
+      "payment_codes": {
+        "ALL": "1009"
+      },
+      "label": "Rent, land, building or furniture"
+    },
+    "194J_FTS": {
+      "role": "DEDUCT",
+      "new_section": "393(1)[6(iii)]",
+      "threshold_model": "AGGREGATE",
+      "aggregate_threshold_inr": "50000.00",
+      "rates_pct": {
+        "ALL": "2"
+      },
+      "payment_codes": {
+        "ALL": "1026"
+      },
+      "label": "Technical fees (FTS) or royalty"
+    },
+    "194J_PROF": {
+      "role": "DEDUCT",
+      "new_section": "393(1)[6(iii)]",
+      "threshold_model": "AGGREGATE",
+      "aggregate_threshold_inr": "50000.00",
+      "rates_pct": {
+        "ALL": "10"
+      },
+      "payment_codes": {
+        "ALL": "1027"
+      },
+      "label": "Professional fees"
+    },
+    "194Q": {
+      "role": "DEDUCT",
+      "new_section": "393(1)[8(ii)]",
+      "threshold_model": "CUMULATIVE_EXCESS",
+      "cumulative_threshold_inr": "5000000.00",
+      "rates_pct": {
+        "ALL": "0.1"
+      },
+      "payment_codes": {
+        "ALL": "1031"
+      },
+      "label": "Purchase of goods above Rs 50 lakh per seller per FY"
+    },
+    "194O": {
+      "role": "CREDITED_BY_OPERATOR",
+      "new_section": "393(1)[8(v)]",
+      "rates_pct": {
+        "ALL": "0.1"
+      },
+      "payment_codes": {
+        "ALL": "1035"
+      },
+      "label": "E-commerce operator collection (credit to us)"
+    }
+  },
+  "unverified_items": [
+    "Aggregate and monthly threshold mechanics. The packet catches up: once a threshold is crossed, every in-period payment for that vendor and section is deducted. This is the conservative reading. CA to confirm.",
+    "194H threshold basis. The packet uses the FY aggregate of Rs 20,000 (conservative). The secondary source does not say whether the basis is per payment or aggregate. CA to confirm.",
+    "Whether 194Q is switched off where another TDS section already applies to the same purchase.",
+    "New-Act section and payment-code references as printed on challans and TRACES.",
+    "Whether 194O applies to our seller receipts in the same way as the secondary source describes."
+  ]
+}

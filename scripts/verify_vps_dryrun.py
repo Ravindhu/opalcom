@@ -380,6 +380,39 @@ def check_gst_filing_packet() -> None:
     record("PASS" if code == 3 and "REFUSED" in out else "FAIL", "gateway reconciler --live is refused (exit 3)")
 
 
+def check_tds_msme_packets() -> None:
+    """TDS packet and MSME 43B(h) tracker: dry-runs write DRAFT/PENDING outputs; --live is refused (exit 3)."""
+    code, out, err = run_cmd([str(SCRIPTS / "tds_compliance_packet.py"), "--period", "2026-12", "--dry-run"])
+    tds_dir = REPO_ROOT / "data" / "staging_approvals" / "tds_packet_202612"
+    manifest = tds_dir / "tds_packet_manifest.json"
+    doc = json.loads(manifest.read_text(encoding="utf-8")) if code == 0 and manifest.exists() else {}
+    ok = doc.get("ca_verified") is False and doc.get("status") == "PENDING_CA_REVIEW"
+    record("PASS" if ok else "FAIL", "TDS packet dry-run writes PENDING_CA_REVIEW with ca_verified false",
+           "" if ok else f"exit {code}; {(err or out).strip()[:200]}")
+    summary = tds_dir / "tds-summary.md"
+    head = summary.read_text(encoding="utf-8").splitlines()[0] if summary.exists() else ""
+    record("PASS" if head == "# DRAFT — PENDING CA REVIEW" else "FAIL", "TDS summary carries the DRAFT header")
+    total = ""
+    challan = tds_dir / "challan_totals_202612.json"
+    if challan.exists():
+        total = json.loads(challan.read_text(encoding="utf-8")).get("total_tds_inr", "")
+    record("PASS" if total == "18600.00" else "FAIL", "TDS fixture challan total is 18600.00 (hand calculation)",
+           "" if total == "18600.00" else f"got {total!r}")
+    code, out, err = run_cmd([str(SCRIPTS / "tds_compliance_packet.py"), "--period", "2026-12", "--live"])
+    record("PASS" if code == 3 and "REFUSED" in out else "FAIL", "TDS packet --live is refused (exit 3)")
+    code, out, err = run_cmd([str(SCRIPTS / "msme_aging_tracker.py"), "--as-of", "2026-12-24", "--dry-run"])
+    msme_dir = REPO_ROOT / "data" / "staging_approvals" / "msme_aging"
+    digest = msme_dir / "msme_digest_20261224.json"
+    counts = {}
+    if code == 0 and digest.exists():
+        counts = json.loads(digest.read_text(encoding="utf-8")).get("counts", {})
+    ok = counts.get("BREACHED") == 2 and counts.get("DUE_WITHIN_7") == 2 and counts.get("PAID_LATE_43BH_RISK") == 1
+    record("PASS" if ok else "FAIL", "MSME aging dry-run alerts: 2 breached, 2 due in 7 days, 1 paid late (as-of 2026-12-24)",
+           "" if ok else f"exit {code}; counts {counts}; {(err or out).strip()[:200]}")
+    code, out, err = run_cmd([str(SCRIPTS / "msme_aging_tracker.py"), "--as-of", "2026-12-24", "--live"])
+    record("PASS" if code == 3 and "REFUSED" in out else "FAIL", "MSME aging --live is refused (exit 3)")
+
+
 def check_deploy_executor_units() -> None:
     """Executor unit files exist, run --live, use a 15-minute interval, and install.sh ships them disabled."""
     svc = REPO_ROOT / "deploy" / "opalcom-executor.service"
@@ -833,6 +866,7 @@ def main(argv: list[str] | None = None) -> int:
     check_dead_stock_aging()
     check_brand_registry()
     check_gst_filing_packet()
+    check_tds_msme_packets()
     check_inspect_fixtures()
     pending = check_dry_runs()
     pending += check_full_cycle()

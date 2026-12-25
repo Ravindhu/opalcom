@@ -1,0 +1,14 @@
+{
+  "_note": "Structural defaults for the MSME Section 43B(h) payment aging tracker. NOT a tax determination. Limits follow CLAUDE.md §3A(5) and must be confirmed by the CA (D9). The new-Act section reference for 43B(h) is UNVERIFIED.",
+  "ca_verified": false,
+  "limit_without_written_agreement_days": 15,
+  "limit_with_written_agreement_days": 45,
+  "eligible_udyam_classes": ["Micro", "Small"],
+  "medium_class": "Medium",
+  "due_within_days": [7, 15],
+  "unverified_items": [
+    "The 15-day limit without a written agreement and the 45-day limit with one (CA to confirm against the MSMED Act and Section 43B(h)).",
+    "Section 43B(h) reference under the Income-tax Act 2025 (UNVERIFIED).",
+    "Whether an unpaid balance at 31 March carries a year-end disallowance for the FY."
+  ]
+}
