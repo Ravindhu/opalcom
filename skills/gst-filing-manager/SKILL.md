@@ -157,8 +157,8 @@ against the official text of Section 49(5)/49A and Rule 88A before any payment.
 - Gateway fee GST (`gateway_fee_gst_candidate_inr`) is a candidate ITC figure only. CA to confirm before booking.
 - Interest, late fees, and any waiver for past periods are not computed. CA to confirm.
 - Historical waivers and any statutory change after the rules file was last reviewed are CA items.
-- `scripts/reconcile_settlements.py` is referenced in the source request but does not exist in the repo. Settlement
-  reconciliation is not part of this packet.
+- `scripts/reconcile_settlements.py` is a separate dry-run command (see the gateway section above). It is not an input to
+  the GST packet totals. Its settlement and bank results go to the CA alongside the packet.
 - All statutory rates, thresholds and the rules above remain under CA sign-off (D9). `ca_verified` stays `false`.
 
 ## Related skills
