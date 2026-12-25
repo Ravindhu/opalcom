@@ -1,6 +1,6 @@
 # doc/agent — Build Documents
 
-These documents are the source of truth for building the Opalcom AI operations brain. Draft v3, updated 2026-12-18 to reflect the confirmed decisions in `context.md` §1 and the MVP build in `scripts/` and `skills/`.
+These documents are the source of truth for building the Opalcom AI operations brain. Draft v3, updated 2026-12-25 to reflect the confirmed decisions in `context.md` §1 and the MVP build in `scripts/` and `skills/`.
 
 ## Read Order
 
@@ -28,20 +28,18 @@ These documents are the source of truth for building the Opalcom AI operations b
 
 ## MVP Build (what exists now)
 
-| Path | Purpose |
-| :--- | :--- |
-| `scripts/common.py` | Shared money parsing, IST time, `PENDING` proposal writer. Live mode raises |
-| `scripts/channel_ingest.py` | Shared CSV/XLSX normaliser for marketplace order exports |
-| `scripts/sync_meesho_csv.py` | Meesho order import (dry-run, `PENDING`) |
-| `scripts/sync_flipkart_csv.py` | Flipkart XLSX/CSV order import (D4 fallback) |
-| `scripts/tds_msme_guard.py` | 194C/194J challan schedule and MSME 43B(h) AP ordering |
-| `scripts/config/*.json` | Column mappings (provisional) and TDS/MSME rules (CA pending) |
-| `scripts/tests/` | Unit tests (`python3 -m unittest discover -s scripts/tests -t scripts/tests`) |
-| `skills/tds-payroll-auditor/SKILL.md` | Monthly TDS playbook |
-| `skills/ap-payment-batcher/SKILL.md` | Weekly AP batch playbook |
-| `skills/gst-filing-auditor/SKILL.md` | GSTR-1 and GSTR-3B review playbook |
+Full module-by-module status is in `IMPLEMENTATION_PLAN.md` §1. Summary by PRD §3.1 module:
 
-Every script runs dry-run only. Live writes are refused until the approval executor exists.
+| Module | Built (dry-run, PENDING) | Gated or missing |
+| :--- | :--- | :--- |
+| M1 Order sync | Meesho and Flipkart CSV ingest, webstore CSV ingest (provisional mapping), idempotent on channel order ID | Amazon SP-API (needs owner credentials) |
+| M2 Wave, scan and BOM | `wave_picker.py` (BOM deduction), `scan_pack_verifier.py` (scan before seal), Shiprocket sync | Live ERP Bin read, live AWB check |
+| M3 GST and reconciliation | `gst_filing_prep.py`, `parse_gstr2b.py`, `reconcile_settlements.py`, `razorpay_bank_recon.py`, `rate_card_drift.py` | ERP field names unverified; fee drift blocked until rate cards are verified |
+| M4 TDS and MSME | `tds_msme_guard.py`, `tds_compliance_packet.py`, `msme_aging_tracker.py` | CA sign-off (D9) |
+| M5 Margin and deal lock | `margin_rules.py`, `ad_margin_controller.py`, `coupon_margin_guard.py` | Coupon publishing is not built (by design) |
+| M6 Digest and AI cost | `run_engine.py`, `send_digest.py`, `ai_cost_governor.py` (halt at 85%) | Telegram live send needs owner token |
+
+Every script runs dry-run only. Live writes are refused until the approval executor and owner sign-off exist.
 
 ## Before Going Live
 

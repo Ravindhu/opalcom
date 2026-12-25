@@ -1,0 +1,4 @@
+Order ID,SKU,Quantity,Order Date,Invoice Value,Order Status,Shipping State,Shipping Pincode
+WEB-FAKE-7001,SKU-A-01,1,2026-12-20,499.00,Delivered,Tamil Nadu,600002
+WEB-FAKE-7002,SKU-B-02,2,2026-12-21,1798.00,Dispatched,Karnataka,560002
+WEB-FAKE-7002,SKU-C-03,1,2026-12-21,350.00,Dispatched,Karnataka,560002

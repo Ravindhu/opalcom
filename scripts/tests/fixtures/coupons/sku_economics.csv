@@ -1,0 +1,4 @@
+sku,price_inc_gst,mrp_inc_gst,gst_pct,fee_pct,variable_cost_inr,campaign_deal_lock
+SKU-A-01,499.00,599.00,18,10,250.00,0
+SKU-B-02,899.00,999.00,18,12,400.00,1
+SKU-C-03,350.00,399.00,18,15,220.00,0

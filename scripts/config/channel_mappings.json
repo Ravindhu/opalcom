@@ -29,5 +29,21 @@
       "state": "Shipping State",
       "pincode": "Shipping Pincode"
     }
+  },
+  "webstore": {
+    "verified": false,
+    "_note": "PROVISIONAL. Column names are guessed from the Flipkart export layout. Verify against a real webstore order export and set verified to true.",
+    "required": {
+      "channel_order_id": "Order ID",
+      "sku": "SKU",
+      "quantity": "Quantity",
+      "order_date": "Order Date",
+      "amount": "Invoice Value"
+    },
+    "optional": {
+      "status": "Order Status",
+      "state": "Shipping State",
+      "pincode": "Shipping Pincode"
+    }
   }
 }

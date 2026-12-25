@@ -1,0 +1,14 @@
+{
+  "channel": "meesho",
+  "version": "fixture-only",
+  "verified": true,
+  "as_of": "2026-12-01",
+  "_note": "FIXTURE ONLY. Synthetic numbers for the drift tests. Not a marketplace rate.",
+  "source": "FIXTURE ONLY",
+  "fee_gst_pct": 18,
+  "commission_pct_by_category": {"default": 10.0},
+  "closing_fee_inr": 0.0,
+  "fixed_fee_inr": 5.0,
+  "collection_fee_inr": 0.0,
+  "shipping_slabs": [{"up_to_kg": 0.5, "inr": 40}, {"up_to_kg": 1.0, "inr": 60}]
+}

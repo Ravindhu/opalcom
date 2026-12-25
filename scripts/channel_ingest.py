@@ -170,7 +170,7 @@ def run(channel: str, argv: list[str]) -> int:
         proposal = write_pending_proposal(
             name="order_import",
             action_type="ORDER_IMPORT",
-            payload={"channel": channel, "orders": result.orders},
+            payload={"channel": channel, "mapping_verified": bool(mapping.get("verified", False)), "orders": result.orders},
             run_id=run_id,
             staging_dir=args.staging_dir,
             dry_run=True,

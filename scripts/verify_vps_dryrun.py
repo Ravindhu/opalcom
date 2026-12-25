@@ -639,6 +639,53 @@ def check_erpnext_payments() -> None:
            "" if ok and not leaked else f"exit {code}; leaked={leaked}; {(err or out_txt).strip()[:200]}")
 
 
+def check_implementation_gaps() -> None:
+    """Gap fixes (FR-08 scan verify, FR-19 coupon guard, FR-16 fee drift, M1 webstore ingest): dry-run PENDING packets with
+    fixture results, the drift gate that blocks placeholder rate cards, and --live exit 3 for each script."""
+    import tempfile
+
+    with tempfile.TemporaryDirectory() as tmp:
+        out = Path(tmp)
+        code, out_txt, err = run_cmd([str(SCRIPTS / "scan_pack_verifier.py"), "--dry-run", "--as-of", "2026-12-25",
+                                      "--out-root", str(out)])
+        doc = json.loads((out / "scan_verify_20261225.json").read_text(encoding="utf-8")) if code == 0 else {}
+        ok = doc.get("status") == "PENDING" and doc.get("sealable") == ["ORD-FAKE-1"] and len(doc.get("blocked", [])) == 5
+        record("PASS" if ok else "FAIL", "scan verify dry-run: 1 sealable order, 5 blocked (PENDING)",
+               "" if ok else f"exit {code}; {(err or out_txt).strip()[:200]}")
+        code, out_txt, err = run_cmd([str(SCRIPTS / "scan_pack_verifier.py"), "--live"])
+        record("PASS" if code == 3 and "REFUSED" in out_txt else "FAIL", "scan verify --live is refused (exit 3)")
+
+        code, out_txt, err = run_cmd([str(SCRIPTS / "coupon_margin_guard.py"), "--dry-run", "--as-of", "2026-12-25",
+                                      "--out-root", str(out)])
+        doc = json.loads((out / "coupon_guard_20261225.json").read_text(encoding="utf-8")) if code == 0 else {}
+        counts = doc.get("counts", {})
+        ok = doc.get("status") == "PENDING" and counts.get("PENDING") == 1 and counts.get("BLOCKED_DEAL_LOCK") == 1
+        record("PASS" if ok else "FAIL", "coupon guard dry-run: 1 passing coupon, deal lock and margin floor blocks (PENDING)",
+               "" if ok else f"exit {code}; counts {counts}; {(err or out_txt).strip()[:200]}")
+        code, out_txt, err = run_cmd([str(SCRIPTS / "coupon_margin_guard.py"), "--live"])
+        record("PASS" if code == 3 and "REFUSED" in out_txt else "FAIL", "coupon guard --live is refused (exit 3)")
+
+        code, out_txt, err = run_cmd([str(SCRIPTS / "rate_card_drift.py"), "--dry-run", "--as-of", "2026-12-25",
+                                      "--out-root", str(out)])
+        doc = json.loads((out / "rate_drift_20261225.json").read_text(encoding="utf-8")) if code == 0 else {}
+        cards = doc.get("card_status", {})
+        ok = (doc.get("status") == "PENDING" and doc.get("alert_count") == 0
+              and cards.get("meesho") == "BLOCKED_UNVERIFIED_RATE_CARD")
+        record("PASS" if ok else "FAIL", "fee drift dry-run: placeholder rate cards are blocked, no alert raised (PENDING)",
+               "" if ok else f"exit {code}; cards {cards}; {(err or out_txt).strip()[:200]}")
+        code, out_txt, err = run_cmd([str(SCRIPTS / "rate_card_drift.py"), "--live"])
+        record("PASS" if code == 3 and "REFUSED" in out_txt else "FAIL", "fee drift --live is refused (exit 3)")
+
+        code, out_txt, err = run_cmd([str(SCRIPTS / "sync_webstore_csv.py"), "--input",
+                                      str(REPO_ROOT / "scripts" / "tests" / "fixtures" / "webstore_sample.csv"),
+                                      "--staging-dir", str(out)])
+        doc = parse_json(out_txt) if code == 0 else None
+        doc = doc or {}
+        ok = doc.get("status") == "PENDING" and doc.get("orders_valid") == 3 and "warning" in doc
+        record("PASS" if ok else "FAIL", "webstore ingest dry-run: 3 orders staged PENDING with provisional-mapping warning",
+               "" if ok else f"exit {code}; {(err or out_txt).strip()[:200]}")
+
+
 def check_deploy_executor_units() -> None:
     """Executor unit files exist, run --live, use a 15-minute interval, and install.sh ships them disabled."""
     svc = REPO_ROOT / "deploy" / "opalcom-executor.service"
@@ -1098,6 +1145,7 @@ def main(argv: list[str] | None = None) -> int:
     check_advanced_scaling()
     check_cash_and_returns()
     check_erpnext_payments()
+    check_implementation_gaps()
     check_inspect_fixtures()
     pending = check_dry_runs()
     pending += check_full_cycle()

@@ -1,0 +1,93 @@
+# Implementation Plan: Gaps, Fixes and Owner Actions
+
+Status: working plan. Baseline at HEAD `535141a` (2026-12-25): 730 unit tests passing, verifier 146 checks (145 pass, 1 warning for the missing `.env`, 0 fail).
+
+This plan scopes work to the six MVP modules in `PRD.md` §3.1 and the foundation. Post-MVP items in `PRD.md` §3.2 stay out of scope until the owner moves them in (D1). Every item is dry-run and PENDING under D8. Tax outputs stay `ca_verified: false` under D9.
+
+## 1. MVP coverage against PRD §3.1 and the FR list
+
+| Module | Requirement | Status | Where | Plan |
+| :--- | :--- | :--- | :--- | :--- |
+| M1 | Meesho CSV ingest | Built | `sync_meesho_csv.py` | none |
+| M1 | Flipkart XLSX/CSV ingest (D4) | Built | `sync_flipkart_csv.py` | none |
+| M1 | Own webstore order ingest | Built (provisional) | `sync_webstore_csv.py`, mapping `verified: false` | Needs a real webstore export to verify columns |
+| M1 | Amazon SP-API order ingest | **Missing** | none | Owner action O3 (credentials). Not built without owner sign-off (AGENTS §12) |
+| M1 | Idempotent on channel order ID (FR-07) | Built | `channel_ingest.py` (duplicates skipped, conflicts held) | none |
+| M1 | Book to state GSTIN branch | Partial | `gst_filing_prep.py`, branch map in profile | Depends on ERP field verification (O5) |
+| M2 | Batch by courier cutoff, BOM deduction | Built | `wave_picker.py` (BOM from fixture; ERP Bin read not built) | O5 for live Bin read |
+| M2 | Barcode scan verification before seal (FR-08) | Built | `scan_pack_verifier.py` (dry-run) | Bench sealing remains manual by design |
+| M2 | AWB generation | Partial | `sync_shiprocket.py` | Check against the live Shiprocket account (O6) |
+| M3 | Multi-GSTIN sales, credit notes, filed-period lock | Built | `gst_filing_prep.py`, `erp_gst_adapter.py` (SCHEMA_VERIFIED=False) | O5 |
+| M3 | TCS §52 and 194-O ledgers | Built | `gst_filing_prep.py` (`build_tcs`) | CA sign-off (D9) |
+| M3 | Bank and gateway UTR matching | Built | `reconcile_settlements.py`, `razorpay_bank_recon.py` | Consolidate (see §4) |
+| M3 | Rate-card drift alert above 1.5% (FR-16) | Built (gated) | `rate_card_drift.py` | Blocked until rate cards are verified (O4) |
+| M4 | 194C/194J challan guard | Built | `tds_msme_guard.py`, `tds_compliance_packet.py` | CA sign-off (D9) |
+| M4 | MSME 43B(h) priority, 40 and 45 day flags | Built | `msme_aging_tracker.py`, `ap-payment-batcher` skill | CA sign-off (D9) |
+| M5 | Margin floor (`custom_min_margin_pct`) | Built | `margin_rules.py`, `ad_margin_controller.py` | none |
+| M5 | Deal-lock guard | Built | `ad_margin_controller.py`, `competitor_buybox_intel.py` | none |
+| M5 | Coupon and discount margin check (FR-19) | Built | `coupon_margin_guard.py` (dry-run) | none |
+| M6 | 8 AM digest with pending items, sales, AI spend | Built | `run_engine.py`, `send_digest.py` | Telegram live send needs owner token (O7) |
+| M6 | AI cost governor, halt at 85% | Built | `ai_cost_governor.py` | none |
+| Foundation | Approval executor, PENDING gate | Built | `execute_approved.py`, `approval_store.py` | none |
+| Foundation | ERPNext field names verified | **Not done** | `doc/agent/ERP_GST_FIELD_MAPPINGS.md` | O5 (needs live schema) |
+
+## 2. Fixes this round
+
+- **F1 Barcode scan verification (FR-08).** Compares each order's expected units with its scan log. Seal is allowed only for `VERIFIED` orders. Wrong, extra or missing scans block the order. Dry-run; no ERP write.
+- **F2 Coupon margin guard (FR-19, CLAUDE §2A.3 and §2A.4).** Blocks any coupon on a deal-locked SKU. Blocks any coupon whose post-discount net margin falls below the channel floor. Stages only passing coupons as PENDING.
+- **F3 Rate-card drift (FR-16).** Compares settlement fee deductions with the rate card. Alerts above 1.5%. If the rate card is unverified it refuses to alert and says so. No false comfort from placeholder rates.
+- **F4 Webstore order ingest (M1).** A provisional `webstore` mapping and a thin wrapper over `channel_ingest.py`. Marked `verified: false` until a real webstore export is checked.
+- **F5 Documentation.** The stale MVP table in `doc/agent/README.md` is updated. Each new module gets a skill section and a verifier check.
+
+## 3. Post-MVP (out of scope, PRD §3.2)
+
+Not built, by design: COD confirmation firewall, drawing-power statement, return claims beyond the existing scripts, blind ABC cycle counts, compliance vault and POA drafts, product simulator, dead-stock liquidation automation, B2B quoter, QR retention, Chatwoot, WhatsApp COD messaging, Safe Pause Mode (needs D10), live Flipkart API, live channel writes, Next.js storefront, ESIC/EPF watch, multi-VPS. The owner moves items in with a PRD §12 decision.
+
+## 4. Bugs and technical debt found
+
+- `doc/agent/README.md` MVP table was stale. Fixed in F5.
+- Two settlement reconcilers: `reconcile_settlements.py` (webstore gateway CSV, paise) and `razorpay_bank_recon.py` (Razorpay split and JEs). They overlap on UTR matching. Consolidate after the Razorpay field keys are verified (O5).
+- Rate cards (`data/rate_cards/*.json`) and the channel mappings are placeholders (`verified: false`). Every marketplace fee output depends on them and must stay gated until the owner loads verified values.
+- `scripts/config/export_rules.json` has `TODO_LUT_ARN` and `TODO_AD_CODE`. Export blockers are intended until the CA enters the real values.
+- Razorpay Settings and Payment Gateway field keys are not verified against a live schema (labels are confirmed; see `skills/erpnext-payments-setup`).
+- Stale "not built" wording exists in several LIVE_REFUSAL messages. These are accurate for dry-run builds; no change needed.
+
+## 5. Owner and CA actions (cannot be automated)
+
+- **O1** D7: legal entity name and `[REPLACE_…]` placeholders in `.env` (`COMPANY_*`).
+- **O2** D9: CA sign-off on GST rates, TDS rates, 43B(h) scope, ITC treatment, export LUT and AD code.
+- **O3** Amazon SP-API credentials and go-ahead (AGENTS §12).
+- **O4** Verified marketplace fee schedules (Amazon, Flipkart, Meesho) and a real webstore order export.
+- **O5** Read access to the live ERPNext schema (or a DocType export) to verify field keys.
+- **O6** Shiprocket account details for AWB checks.
+- **O7** Telegram bot token and chat ID in `.env` (for the live digest). Left unset is safe: sends stay refused.
+- **O8** Webhook domain for Razorpay (production HTTPS).
+- **O9** Decisions D2, D3, D5, D10 (storefront, Meesho method, deploy path, Safe Pause).
+
+## 6. Recommended features (ranked by reduction of manual work)
+
+1. **Read-only ERP schema probe.** A script that calls the DocType metadata endpoint and reports field keys against `ERP_GST_FIELD_MAPPINGS.md`. It flags mismatches automatically. It writes nothing. This removes most manual schema checking (O5). Effort: small.
+2. **Rate-card import from a seller fee-schedule CSV.** The owner drops one file. The script diffs it against the current card, stages the change as PENDING, and marks `verified: true` only after an owner approval record. Effort: medium. Unblocks F3 for real.
+3. **Telegram approval buttons.** `telegram_approver.py` exists. Wiring approve and reject to `decide()` lets the owner clear the queue from a phone. Effort: small. Needs O7.
+4. **CA review pack per period.** One folder per month with the GST, TDS, TCS and Razorpay outputs, a checklist and the D9 flags, so the CA signs one document. Effort: medium.
+5. **Consolidate the settlement reconcilers** into one module with a Razorpay adapter. Removes duplicate UTR logic. Effort: small, after O5.
+6. **Scheduled dry-run cycle.** `run_engine.py` already runs the daily set. Scheduling it on the VPS is an owner decision (the executor timer ships disabled by policy). Effort: small.
+7. **Amazon SP-API order ingest.** The largest manual-work saving (order exports by hand today). Needs O3. Effort: large.
+
+## 7. Verification
+
+- Unit suite: `python3 -m unittest discover -s scripts/tests -t scripts/tests`.
+- Verifier: `python3 scripts/verify_vps_dryrun.py`, with a check for each new module.
+- Each module: dry-run PENDING packet, `--live` refused with exit 3, no secret or PII in fixtures.
+- Secret scan on every changed file before commit.
+
+## 8. Fix log
+
+Filled in as each fix lands.
+
+- F1 done: `scan_pack_verifier.py`. Fixture run: 1 sealable, 5 blocked. Fixed UNKNOWN_ORDER never firing.
+- F2 done: `coupon_margin_guard.py`. Fixture run: 1 passing, deal lock and floor blocks.
+- F3 done: `rate_card_drift.py`. Placeholder cards blocked, no alert raised. Boundary test at 1.5%.
+- F4 done: `sync_webstore_csv.py`, provisional mapping, `mapping_verified` on the staged payload.
+- F5 done: README MVP table refreshed; skill `skills/fulfilment-pricing-guards/SKILL.md` added.
+- Tests: 755 OK (suite). Verifier: 153 checks, 152 pass, 1 pre-existing .env warning, 0 fail.

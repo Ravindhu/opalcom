@@ -41,10 +41,18 @@
     "top_bestsellers": 5,
     "coupon_valid_days": 30,
     "bundle_units_cap": 20,
-    "aging_alert_days": [30, 60, 90]
+    "aging_alert_days": [
+      30,
+      60,
+      90
+    ]
   },
   "erp": {
     "price_list": "Standard Selling",
     "_note": "UNVERIFIED: the Item Price list name must match the live ERPNext price list before any live write."
+  },
+  "rate_drift": {
+    "alert_pct": "1.5",
+    "_note": "FR-16: alert when a marketplace fee differs from its verified rate card by more than this percent."
   }
 }

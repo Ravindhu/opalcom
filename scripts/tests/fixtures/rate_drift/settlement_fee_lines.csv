@@ -1,0 +1,7 @@
+channel,order_id,sku,order_value_inr,weight_kg,fee_deducted_inr
+meesho,MSH-FAKE-1,SKU-A-01,500.00,0.4,112.10
+meesho,MSH-FAKE-2,SKU-A-01,500.00,0.4,116.00
+meesho,MSH-FAKE-3,SKU-B-02,500.00,0.9,133.00
+meesho,MSH-FAKE-4,SKU-B-02,500.00,0.9,135.00
+meesho,MSH-FAKE-5,SKU-C-03,500.00,2.0,140.00
+flipkart,FLK-FAKE-1,SKU-A-01,500.00,0.4,112.10
