@@ -620,6 +620,25 @@ def check_cash_and_returns() -> None:
         record("PASS" if code == 3 and "REFUSED" in out_txt else "FAIL", "RTO claims --live is refused (exit 3)")
 
 
+def check_erpnext_payments() -> None:
+    """ERPNext payments provisioner, dry-run only: no ERP calls, the planned ledgers, gateways and singles present, and no
+    Razorpay secret or key value in the output. --apply is never run here, because a host with real .env credentials would
+    write to the live ERP."""
+    import re
+
+    code, out_txt, err = run_cmd([str(SCRIPTS / "setup_erpnext_payments.py"), "--dry-run"])
+    doc = parse_json(out_txt) if code == 0 else None
+    doc = doc or {}
+    doctypes = [s.get("doctype") for s in doc.get("steps", [])]
+    ok = (doc.get("mode") == "dry-run" and doc.get("erp_calls") == 0
+          and doctypes.count("Account") == 3 and doctypes.count("Payment Gateway Account") == 2
+          and "Mode of Payment" in doctypes and "Webshop Settings" in doctypes and "Razorpay Settings" in doctypes)
+    leaked = bool(re.search(r"rzp_(live|test)_[A-Za-z0-9]{6,}", out_txt))
+    record("PASS" if ok and not leaked else "FAIL",
+           "ERPNext payments dry-run: 0 ERP calls, 3 ledgers, 2 gateway accounts, COD mode, no secret in output",
+           "" if ok and not leaked else f"exit {code}; leaked={leaked}; {(err or out_txt).strip()[:200]}")
+
+
 def check_deploy_executor_units() -> None:
     """Executor unit files exist, run --live, use a 15-minute interval, and install.sh ships them disabled."""
     svc = REPO_ROOT / "deploy" / "opalcom-executor.service"
@@ -1078,6 +1097,7 @@ def main(argv: list[str] | None = None) -> int:
     check_growth_ops()
     check_advanced_scaling()
     check_cash_and_returns()
+    check_erpnext_payments()
     check_inspect_fixtures()
     pending = check_dry_runs()
     pending += check_full_cycle()

@@ -108,3 +108,10 @@ class ErpClient:
         if status not in (200, 201) or not body:
             raise ErpError(f"save {doctype} {name or ''}: HTTP {status}")
         return body["data"]
+
+    def set_single(self, doctype: str, values: dict) -> None:
+        """Update fields of a Single doctype (for example Webshop Settings). Setup only. Error text never echoes values."""
+        status, body = self._call("POST", "/api/method/frappe.client.set_value",
+                                  {"doctype": doctype, "name": doctype, "fieldname": values})
+        if status != 200 or not body:
+            raise ErpError(f"set {doctype}: HTTP {status}")
