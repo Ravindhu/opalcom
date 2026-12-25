@@ -686,6 +686,69 @@ def check_implementation_gaps() -> None:
                "" if ok else f"exit {code}; {(err or out_txt).strip()[:200]}")
 
 
+def run_cmd_no_live(args: list[str]) -> tuple[int, str, str]:
+    """Like run_cmd, but with OPALCOM_LIVE_ENABLED removed, so a live path must refuse."""
+    env = {k: v for k, v in os.environ.items() if k != "OPALCOM_LIVE_ENABLED"}
+    proc = subprocess.run([sys.executable, *args], capture_output=True, text=True, encoding="utf-8",
+                          cwd=REPO_ROOT, env=env)
+    return proc.returncode, proc.stdout, proc.stderr
+
+
+def check_live_bridge_tools() -> None:
+    """Roadmap §6.1-§6.3: read-only schema probe, rate-card importer (PENDING then APPROVED-only apply) and the Telegram
+    approval bot (fixture replay, digest-bound buttons, D9 refusal). Temporary folders only; live paths must refuse."""
+    import tempfile
+
+    with tempfile.TemporaryDirectory() as tmp:
+        out, cards = Path(tmp) / "out", Path(tmp) / "cards"
+        out.mkdir()
+        cards.mkdir()
+        code, out_txt, err = run_cmd([str(SCRIPTS / "erpnext_schema_probe.py"), "--dry-run", "--out-dir", str(out)])
+        report = json.loads((out / "schema_probe_report.json").read_text(encoding="utf-8")) if code == 0 else {}
+        summary = report.get("summary", {})
+        ok = (report.get("mode") == "dry-run" and report.get("writes_performed") == 0
+              and summary.get("MISSING_DOCTYPE") == 2 and summary.get("TYPE_MISMATCH") == 1
+              and summary.get("MISSING_CUSTOM_FIELD") == 1)
+        record("PASS" if ok else "FAIL", "schema probe dry-run: fixture drift found, 0 writes",
+               "" if ok else f"exit {code}; {(err or out_txt).strip()[:200]}")
+        code, out_txt, err = run_cmd_no_live([str(SCRIPTS / "erpnext_schema_probe.py"), "--probe-live"])
+        record("PASS" if code == 3 and "REFUSED" in out_txt else "FAIL", "schema probe --probe-live is refused without env (exit 3)")
+
+        code, out_txt, err = run_cmd([str(SCRIPTS / "import_rate_cards.py"), "--input",
+                                      str(REPO_ROOT / "scripts" / "tests" / "fixtures" / "rate_import" / "fee_schedule_meesho.csv"),
+                                      "--staging-dir", str(out), "--rate-card-dir", str(cards)])
+        doc = parse_json(out_txt) if code == 0 else None
+        doc = doc or {}
+        proposal = Path(doc.get("proposal", "/nonexistent"))
+        record_ok = {}
+        if proposal.exists():
+            record_ok = json.loads(proposal.read_text(encoding="utf-8"))
+        ok = (doc.get("status") == "PENDING" and doc.get("verified") is False
+              and record_ok.get("status") == "PENDING" and record_ok.get("payload", {}).get("card", {}).get("verified") is False)
+        record("PASS" if ok else "FAIL", "rate-card import dry-run: fixture staged PENDING with verified false",
+               "" if ok else f"exit {code}; {(err or out_txt).strip()[:200]}")
+        code, out_txt, err = run_cmd([str(SCRIPTS / "import_rate_cards.py"), "--apply-approved",
+                                      str(proposal), "--staging-dir", str(out), "--rate-card-dir", str(cards)])
+        record("PASS" if code == 3 and not (cards / "meesho_fees.json").exists() else "FAIL",
+               "rate-card apply refuses a PENDING proposal and writes no card (exit 3)")
+
+        fixture = FIXTURES / "telegram_approval"
+        settings = json.loads((fixture / "settings_sample.json").read_text(encoding="utf-8"))
+        code, out_txt, err = run_cmd([str(SCRIPTS / "telegram_approval_bot.py"), "--staging-dir", str(fixture / "packets"),
+                                      "--callbacks-file", str(fixture / "callbacks_sample.json"),
+                                      "--chat-id", settings["chat_id"], "--allowed-user", settings["allowed_user_ids"][0]])
+        doc = parse_json(out_txt) if code == 0 else None
+        actions = [d.get("action") for d in (doc or {}).get("decisions", [])]
+        expected = ["WOULD_APPROVED", "HELD", "REFUSED_CA_LOCKED", "REFUSED_STALE", "REFUSED_UNAUTHORISED",
+                    "REFUSED_BAD_DATA", "HELD"]
+        record("PASS" if actions == expected else "FAIL",
+               "telegram approval dry-run: fixture buttons decided as expected (no writes, D9 lock holds)",
+               "" if actions == expected else f"exit {code}; actions {actions}; {(err or out_txt).strip()[:200]}")
+        code, out_txt, err = run_cmd_no_live([str(SCRIPTS / "telegram_approval_bot.py"), "--poll-once"])
+        record("PASS" if code == 3 and "REFUSED" in out_txt else "FAIL",
+               "telegram --poll-once is refused without --live and env (exit 3)")
+
+
 def check_deploy_executor_units() -> None:
     """Executor unit files exist, run --live, use a 15-minute interval, and install.sh ships them disabled."""
     svc = REPO_ROOT / "deploy" / "opalcom-executor.service"
@@ -1146,6 +1209,7 @@ def main(argv: list[str] | None = None) -> int:
     check_cash_and_returns()
     check_erpnext_payments()
     check_implementation_gaps()
+    check_live_bridge_tools()
     check_inspect_fixtures()
     pending = check_dry_runs()
     pending += check_full_cycle()

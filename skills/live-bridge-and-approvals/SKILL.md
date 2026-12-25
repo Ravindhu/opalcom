@@ -1,0 +1,76 @@
+---
+name: live-bridge-and-approvals
+description: Use for three tools that cut manual work and stay behind the D8 gate. A read-only ERPNext schema probe (GET only, no writes), a marketplace rate-card CSV importer that writes verified:true only from an APPROVED proposal, and a Telegram approval bot with digest-bound Approve, Reject and Hold buttons. The bot refuses CA-locked (D9) packets. Dry-run is the default. Live paths need --live and OPALCOM_LIVE_ENABLED=1.
+---
+
+# Live bridge and approvals (dry-run playbooks)
+
+Three scripts. Each one is dry-run by default, writes PENDING packets or reports only, and exits 3 when a live path is requested without its gates. Run from the repository root. Staging output goes to `data/staging_approvals/` (git-ignored). Fixtures are synthetic and marked FIXTURE ONLY.
+
+## 1. Read-only ERP schema probe (`scripts/erpnext_schema_probe.py`)
+
+**Dry-run (default):** `python3 scripts/erpnext_schema_probe.py --dry-run`
+- Compares `scripts/config/erp_schema_manifest.json` (every DocType and field opalcom relies on) with the fixture `scripts/tests/fixtures/erp_schema/doctypes.json`.
+- Writes `schema_probe_report.json` to the staging folder. It holds field names and types only. `writes_performed` is always 0.
+
+**Live (read-only):** `python3 scripts/erpnext_schema_probe.py --probe-live` with `OPALCOM_LIVE_ENABLED=1` and ERP credentials in `.env`.
+- Issues `GET /api/resource/DocType/<name>` only, through `ErpClient.get_doctype_meta`. No other ERP method is used.
+- Without the flag, the env var, or credentials it refuses (exit 3).
+
+Statuses: `MATCHED`, `MISSING_CUSTOM_FIELD`, `MISSING_FIELD` (standard field), `TYPE_MISMATCH`, `MISSING_DOCTYPE`. `--strict` exits 1 when there are findings.
+
+Limit: the manifest's standard fieldnames are unverified. Run the live probe once and confirm them before relying on the report.
+
+## 2. Marketplace rate-card importer (`scripts/import_rate_cards.py`)
+
+**Stage (dry-run default):** `python3 scripts/import_rate_cards.py --input <fee_schedule.csv>`
+- Parses a fee schedule for amazon, flipkart or meesho. One channel per file.
+- Stages `rate_card_update_<YYYYMMDD>_<channel>.json` as PENDING, with `verified: false`, and prints the diff against the current card.
+- The file name includes the channel, so one day can hold several channels. That differs from the plain `rate_card_update_<YYYYMMDD>.json` in the plan.
+
+CSV columns: `channel, category, commission_pct, closing_fee_inr, fixed_fee_inr, collection_fee_inr, fee_gst_pct, shipping_up_to_kg, shipping_inr, source, as_of`. One row per shipping slab. Fee columns must match across the channel's rows. A `default` category is required.
+
+Refused as invalid (exit 2): a placeholder, blank or TODO source; non-numeric or out-of-range values; a conflicting price for the same slab; a bad `as_of` date.
+
+**Apply (only after approval):** `python3 scripts/import_rate_cards.py --apply-approved <proposal.json>`
+- Accepts only a record whose status is `APPROVED`. Any other status is refused (exit 3) and nothing is written.
+- Recomputes the payload hash. A changed payload is refused.
+- Writes `data/rate_cards/<channel>_fees.json` with `verified: true`, `verified_at`, `verified_by` (the approver ID) and `approval_file`. The `return_penalty_inr` value is kept.
+- Once verified, `scripts/rate_card_drift.py` (FR-16) can raise alerts for that channel.
+
+Owner note: a verified card is only as good as its source. Check the figures against the seller fee schedule before approving (O4 in `doc/agent/IMPLEMENTATION_PLAN.md`).
+
+## 3. Telegram approval bot (`scripts/telegram_approval_bot.py`)
+
+It builds on `telegram_approver.py`, which already handles `/pending`, `/approve`, `/reject`, the allowlist and replay protection. This bot adds the packet view and the digest-bound buttons.
+
+**Render and replay (dry-run default):**
+`python3 scripts/telegram_approval_bot.py --callbacks-file <updates.json> --chat-id <id> --allowed-user <id>`
+- Prints each PENDING packet as a message with buttons, and the decision each callback would produce.
+- Writes nothing and makes no network call. `WOULD_APPROVED` and `WOULD_REJECTED` mean the transition would happen in live mode.
+
+**Live poll (`--poll-once --live`) and send (`--send-pending --live`):** both need `OPALCOM_LIVE_ENABLED=1` and `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` and `TELEGRAM_ALLOWED_USER_IDS` in `.env`. An empty allowlist refuses everyone. The poll records the last update ID in `data/telegram_approval_state.json`.
+
+Button data is `approve|reject|hold:<digest16>:<packet file name>`, at most 64 bytes. If a name is too long, the packet gets no buttons. The digest is the first 16 hex characters of the packet's SHA-256 payload hash.
+
+Decision order for each press:
+1. Sender in the allowlist and chat matches. Otherwise `REFUSED_UNAUTHORISED`.
+2. Button format valid. Otherwise `REFUSED_BAD_DATA`.
+3. Payload hash matches its record. Otherwise `REFUSED_TAMPERED`, and nothing changes.
+4. Button digest matches the current version. Otherwise `REFUSED_STALE`. The owner should ask for a fresh packet.
+5. **D9 CA lock:** a payload or record with a `ca_verified` key that is not true cannot be approved or rejected. Such a press gets `REFUSED_CA_LOCKED`. Hold is still allowed.
+6. Status is PENDING. Otherwise `NO_CHANGE`.
+
+Approve and reject go through `approval_store.decide()`, which records the timestamp, the actor ID and the transition in the audit log. Hold writes an audit line only. Nothing executes from a button. Execution stays a separate, explicit step.
+
+## Tests and verification
+
+- `python3 -m unittest discover -s scripts/tests -t scripts/tests` includes `test_live_bridge_tools.py` (31 tests). They cover exact probe findings, a GET-only live probe, the refused live path, CSV validation, stage and apply, tamper and stale checks, D9 refusal, unauthorised senders and the live refusal paths.
+- `python3 scripts/verify_vps_dryrun.py` runs `check_live_bridge_tools()`: a dry-run for each tool with its fixture result, and a refusal check for each live path.
+
+## Still owner or CA items
+
+- O5: live ERP schema check. Run `--probe-live` once and update the manifest.
+- O7: Telegram bot token and allowlist. Without them the live paths refuse.
+- O4: verified marketplace fee schedules before any card is approved.
+- D9: CA sign-off for any tax or GST packet. Those packets are locked from Telegram by design.

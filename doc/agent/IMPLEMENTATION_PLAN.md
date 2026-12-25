@@ -66,9 +66,9 @@ Not built, by design: COD confirmation firewall, drawing-power statement, return
 
 ## 6. Recommended features (ranked by reduction of manual work)
 
-1. **Read-only ERP schema probe.** A script that calls the DocType metadata endpoint and reports field keys against `ERP_GST_FIELD_MAPPINGS.md`. It flags mismatches automatically. It writes nothing. This removes most manual schema checking (O5). Effort: small.
-2. **Rate-card import from a seller fee-schedule CSV.** The owner drops one file. The script diffs it against the current card, stages the change as PENDING, and marks `verified: true` only after an owner approval record. Effort: medium. Unblocks F3 for real.
-3. **Telegram approval buttons.** `telegram_approver.py` exists. Wiring approve and reject to `decide()` lets the owner clear the queue from a phone. Effort: small. Needs O7.
+1. **[Built, dry-run] Read-only ERP schema probe.** `erpnext_schema_probe.py`, GET only. Live run still needs O5. A script that calls the DocType metadata endpoint and reports field keys against `ERP_GST_FIELD_MAPPINGS.md`. It flags mismatches automatically. It writes nothing. This removes most manual schema checking (O5). Effort: small.
+2. **[Built, gated] Rate-card import from a seller fee-schedule CSV.** `import_rate_cards.py`. Verified only through an APPROVED proposal. The owner drops one file. The script diffs it against the current card, stages the change as PENDING, and marks `verified: true` only after an owner approval record. Effort: medium. Unblocks F3 for real.
+3. **[Built, dry-run] Telegram approval buttons.** `telegram_approval_bot.py` (digest-bound, D9 aware). Live needs O7. `telegram_approver.py` exists. Wiring approve and reject to `decide()` lets the owner clear the queue from a phone. Effort: small. Needs O7.
 4. **CA review pack per period.** One folder per month with the GST, TDS, TCS and Razorpay outputs, a checklist and the D9 flags, so the CA signs one document. Effort: medium.
 5. **Consolidate the settlement reconcilers** into one module with a Razorpay adapter. Removes duplicate UTR logic. Effort: small, after O5.
 6. **Scheduled dry-run cycle.** `run_engine.py` already runs the daily set. Scheduling it on the VPS is an owner decision (the executor timer ships disabled by policy). Effort: small.

@@ -1,0 +1,107 @@
+[
+  {
+    "update_id": 1,
+    "callback_query": {
+      "id": "cb1",
+      "from": {
+        "id": 200000001
+      },
+      "message": {
+        "chat": {
+          "id": 100000001
+        }
+      },
+      "data": "approve:711e4dadb9fc3080:rate_card_update_20261218_meesho.json"
+    }
+  },
+  {
+    "update_id": 2,
+    "callback_query": {
+      "id": "cb2",
+      "from": {
+        "id": 200000001
+      },
+      "message": {
+        "chat": {
+          "id": 100000001
+        }
+      },
+      "data": "hold:711e4dadb9fc3080:rate_card_update_20261218_meesho.json"
+    }
+  },
+  {
+    "update_id": 3,
+    "callback_query": {
+      "id": "cb3",
+      "from": {
+        "id": 200000001
+      },
+      "message": {
+        "chat": {
+          "id": 100000001
+        }
+      },
+      "data": "approve:08e8ed3a133401a4:gst_packet_fake_2026-11.json"
+    }
+  },
+  {
+    "update_id": 4,
+    "callback_query": {
+      "id": "cb4",
+      "from": {
+        "id": 200000001
+      },
+      "message": {
+        "chat": {
+          "id": 100000001
+        }
+      },
+      "data": "approve:0000000000000000:rate_card_update_20261218_meesho.json"
+    }
+  },
+  {
+    "update_id": 5,
+    "callback_query": {
+      "id": "cb5",
+      "from": {
+        "id": 999000001
+      },
+      "message": {
+        "chat": {
+          "id": 100000001
+        }
+      },
+      "data": "approve:711e4dadb9fc3080:rate_card_update_20261218_meesho.json"
+    }
+  },
+  {
+    "update_id": 6,
+    "callback_query": {
+      "id": "cb6",
+      "from": {
+        "id": 200000001
+      },
+      "message": {
+        "chat": {
+          "id": 100000001
+        }
+      },
+      "data": "approve:zz"
+    }
+  },
+  {
+    "update_id": 7,
+    "callback_query": {
+      "id": "cb7",
+      "from": {
+        "id": 200000001
+      },
+      "message": {
+        "chat": {
+          "id": 100000001
+        }
+      },
+      "data": "hold:08e8ed3a133401a4:gst_packet_fake_2026-11.json"
+    }
+  }
+]

@@ -72,6 +72,15 @@ class ErpClient:
             raise ErpError(f"GET {doctype}/{name}: HTTP {status}")
         return body["data"]
 
+    def get_doctype_meta(self, doctype: str) -> dict | None:
+        """Read-only: the DocType definition (its fields). GET only. None when the DocType does not exist."""
+        status, body = self._call("GET", f"/api/resource/DocType/{urllib.parse.quote(doctype)}")
+        if status == 404:
+            return None
+        if status != 200 or not body or "data" not in body:
+            raise ErpError(f"DocType {doctype}: HTTP {status}")
+        return body["data"]
+
     def doctype_exists(self, doctype: str) -> bool:
         status, _ = self._call("GET", f"/api/resource/DocType/{urllib.parse.quote(doctype)}")
         if status == 404:

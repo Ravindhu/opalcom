@@ -1,0 +1,6 @@
+channel,category,commission_pct,closing_fee_inr,fixed_fee_inr,collection_fee_inr,fee_gst_pct,shipping_up_to_kg,shipping_inr,source,as_of
+meesho,default,10,0,5,0,18,0.5,40,"FIXTURE ONLY: synthetic test values, not Meesho rates",2026-12-18
+meesho,default,10,0,5,0,18,1.0,60,"FIXTURE ONLY: synthetic test values, not Meesho rates",2026-12-18
+meesho,default,10,0,5,0,18,2.0,90,"FIXTURE ONLY: synthetic test values, not Meesho rates",2026-12-18
+meesho,default,10,0,5,0,18,5.0,140,"FIXTURE ONLY: synthetic test values, not Meesho rates",2026-12-18
+meesho,default,10,0,5,0,18,1000,220,"FIXTURE ONLY: synthetic test values, not Meesho rates",2026-12-18

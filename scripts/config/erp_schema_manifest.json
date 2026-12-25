@@ -1,0 +1,104 @@
+{
+  "_note": "Fields opalcom expects on each ERPNext DocType. Sourced from doc/agent/DATABASE.md §2-§3 and doc/agent/ERP_GST_FIELD_MAPPINGS.md. Standard fieldnames are the ERPNext defaults and are UNVERIFIED until the live probe runs. Read by scripts/erpnext_schema_probe.py. The probe only reads (GET); it never writes.",
+  "verified_against_live_site": false,
+  "doctypes": [
+    {
+      "name": "Item",
+      "fields": [
+        {"fieldname": "custom_min_margin_pct", "fieldtype": ["Percent", "Float"]},
+        {"fieldname": "custom_campaign_deal_lock", "fieldtype": ["Check"]},
+        {"fieldname": "custom_hero_sku", "fieldtype": ["Check"]},
+        {"fieldname": "custom_packed_weight_g", "fieldtype": ["Int"]},
+        {"fieldname": "custom_volumetric_dims_cm", "fieldtype": ["Data"]},
+        {"fieldname": "custom_amazon_title", "fieldtype": ["Data"]},
+        {"fieldname": "custom_flipkart_title", "fieldtype": ["Data"]},
+        {"fieldname": "custom_meesho_title", "fieldtype": ["Data"]},
+        {"fieldname": "custom_backend_keywords", "fieldtype": ["Data"]},
+        {"fieldname": "custom_listing_status", "fieldtype": ["Select"]}
+      ]
+    },
+    {
+      "name": "Website Item",
+      "fields": [
+        {"fieldname": "item_code", "fieldtype": ["Link"]},
+        {"fieldname": "published", "fieldtype": ["Check"]}
+      ]
+    },
+    {
+      "name": "Sales Order",
+      "fields": [
+        {"fieldname": "customer", "fieldtype": ["Link"]},
+        {"fieldname": "transaction_date", "fieldtype": ["Date"]}
+      ]
+    },
+    {
+      "name": "Sales Invoice",
+      "fields": [
+        {"fieldname": "customer", "fieldtype": ["Link"]},
+        {"fieldname": "custom_channel", "fieldtype": ["Select"]},
+        {"fieldname": "custom_channel_order_id", "fieldtype": ["Data"]},
+        {"fieldname": "custom_tcs_amount", "fieldtype": ["Currency"]},
+        {"fieldname": "custom_194o_amount", "fieldtype": ["Currency"]}
+      ]
+    },
+    {
+      "name": "Purchase Invoice",
+      "fields": [
+        {"fieldname": "supplier", "fieldtype": ["Link"]},
+        {"fieldname": "custom_channel", "fieldtype": ["Select"]},
+        {"fieldname": "custom_tcs_amount", "fieldtype": ["Currency"]},
+        {"fieldname": "custom_194o_amount", "fieldtype": ["Currency"]}
+      ]
+    },
+    {
+      "name": "Payment Entry",
+      "fields": [
+        {"fieldname": "paid_amount", "fieldtype": ["Currency"]},
+        {"fieldname": "reference_no", "fieldtype": ["Data"]}
+      ]
+    },
+    {
+      "name": "Razorpay Settings",
+      "fields": [
+        {"fieldname": "api_key", "fieldtype": ["Data", "Password"]},
+        {"fieldname": "api_secret", "fieldtype": ["Password", "Data"]}
+      ]
+    },
+    {
+      "name": "Webshop Settings",
+      "fields": [
+        {"fieldname": "enable_checkout", "fieldtype": ["Check"]},
+        {"fieldname": "payment_gateway_account", "fieldtype": ["Link"]}
+      ]
+    },
+    {
+      "name": "Mode of Payment",
+      "fields": [
+        {"fieldname": "type", "fieldtype": ["Select"]}
+      ]
+    },
+    {
+      "name": "Account",
+      "fields": [
+        {"fieldname": "account_name", "fieldtype": ["Data"]},
+        {"fieldname": "parent_account", "fieldtype": ["Link"]},
+        {"fieldname": "root_type", "fieldtype": ["Select"]},
+        {"fieldname": "account_type", "fieldtype": ["Select"]}
+      ]
+    },
+    {
+      "name": "Warehouse",
+      "fields": [
+        {"fieldname": "warehouse_name", "fieldtype": ["Data"]},
+        {"fieldname": "company", "fieldtype": ["Link"]}
+      ]
+    },
+    {
+      "name": "Issue",
+      "fields": [
+        {"fieldname": "subject", "fieldtype": ["Data"]},
+        {"fieldname": "status", "fieldtype": ["Select"]}
+      ]
+    }
+  ]
+}

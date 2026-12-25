@@ -1,0 +1,200 @@
+{
+  "_note": "FIXTURE ONLY: synthetic schema, not a real site's. Shape matches GET /api/resource/DocType/<name>.",
+  "doctypes": {
+    "Item": {
+      "name": "Item",
+      "fields": [
+        {
+          "fieldname": "custom_min_margin_pct",
+          "fieldtype": "Percent"
+        },
+        {
+          "fieldname": "custom_campaign_deal_lock",
+          "fieldtype": "Check"
+        },
+        {
+          "fieldname": "custom_hero_sku",
+          "fieldtype": "Check"
+        },
+        {
+          "fieldname": "custom_packed_weight_g",
+          "fieldtype": "Data"
+        },
+        {
+          "fieldname": "custom_volumetric_dims_cm",
+          "fieldtype": "Data"
+        },
+        {
+          "fieldname": "custom_amazon_title",
+          "fieldtype": "Data"
+        },
+        {
+          "fieldname": "custom_flipkart_title",
+          "fieldtype": "Data"
+        },
+        {
+          "fieldname": "custom_meesho_title",
+          "fieldtype": "Data"
+        },
+        {
+          "fieldname": "custom_backend_keywords",
+          "fieldtype": "Data"
+        },
+        {
+          "fieldname": "custom_listing_status",
+          "fieldtype": "Select"
+        }
+      ]
+    },
+    "Website Item": {
+      "name": "Website Item",
+      "fields": [
+        {
+          "fieldname": "item_code",
+          "fieldtype": "Link"
+        },
+        {
+          "fieldname": "published",
+          "fieldtype": "Check"
+        }
+      ]
+    },
+    "Sales Order": {
+      "name": "Sales Order",
+      "fields": [
+        {
+          "fieldname": "customer",
+          "fieldtype": "Link"
+        },
+        {
+          "fieldname": "transaction_date",
+          "fieldtype": "Date"
+        }
+      ]
+    },
+    "Sales Invoice": {
+      "name": "Sales Invoice",
+      "fields": [
+        {
+          "fieldname": "customer",
+          "fieldtype": "Link"
+        },
+        {
+          "fieldname": "custom_channel",
+          "fieldtype": "Select"
+        },
+        {
+          "fieldname": "custom_channel_order_id",
+          "fieldtype": "Data"
+        },
+        {
+          "fieldname": "custom_tcs_amount",
+          "fieldtype": "Currency"
+        }
+      ]
+    },
+    "Purchase Invoice": {
+      "name": "Purchase Invoice",
+      "fields": [
+        {
+          "fieldname": "supplier",
+          "fieldtype": "Link"
+        },
+        {
+          "fieldname": "custom_channel",
+          "fieldtype": "Select"
+        },
+        {
+          "fieldname": "custom_tcs_amount",
+          "fieldtype": "Currency"
+        },
+        {
+          "fieldname": "custom_194o_amount",
+          "fieldtype": "Currency"
+        }
+      ]
+    },
+    "Payment Entry": {
+      "name": "Payment Entry",
+      "fields": [
+        {
+          "fieldname": "paid_amount",
+          "fieldtype": "Currency"
+        },
+        {
+          "fieldname": "reference_no",
+          "fieldtype": "Data"
+        }
+      ]
+    },
+    "Razorpay Settings": {
+      "name": "Razorpay Settings",
+      "fields": [
+        {
+          "fieldname": "api_key",
+          "fieldtype": "Data"
+        },
+        {
+          "fieldname": "api_secret",
+          "fieldtype": "Password"
+        }
+      ]
+    },
+    "Webshop Settings": {
+      "name": "Webshop Settings",
+      "fields": [
+        {
+          "fieldname": "enable_checkout",
+          "fieldtype": "Check"
+        },
+        {
+          "fieldname": "payment_gateway_account",
+          "fieldtype": "Link"
+        }
+      ]
+    },
+    "Mode of Payment": {
+      "name": "Mode of Payment",
+      "fields": [
+        {
+          "fieldname": "type",
+          "fieldtype": "Select"
+        }
+      ]
+    },
+    "Account": {
+      "name": "Account",
+      "fields": [
+        {
+          "fieldname": "account_name",
+          "fieldtype": "Data"
+        },
+        {
+          "fieldname": "parent_account",
+          "fieldtype": "Link"
+        },
+        {
+          "fieldname": "root_type",
+          "fieldtype": "Select"
+        },
+        {
+          "fieldname": "account_type",
+          "fieldtype": "Select"
+        }
+      ]
+    },
+    "Issue": {
+      "name": "Issue",
+      "fields": [
+        {
+          "fieldname": "subject",
+          "fieldtype": "Data"
+        },
+        {
+          "fieldname": "status",
+          "fieldtype": "Select"
+        }
+      ]
+    }
+  }
+}

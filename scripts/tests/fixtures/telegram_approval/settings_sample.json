@@ -1,0 +1,7 @@
+{
+  "_note": "FIXTURE ONLY: fake chat and user ids",
+  "chat_id": "100000001",
+  "allowed_user_ids": [
+    "200000001"
+  ]
+}

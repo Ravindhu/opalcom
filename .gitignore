@@ -27,3 +27,7 @@ data/approval_audit.jsonl.lock
 
 # Compliance vault mirror: brand, trademark and supplier documents. Never committed.
 data/compliance_vault/
+
+# Telegram approval poll state and its lock (scripts/telegram_approval_bot.py): runtime only, never committed
+data/telegram_approval_state.json
+data/telegram_approval_state.json.lock

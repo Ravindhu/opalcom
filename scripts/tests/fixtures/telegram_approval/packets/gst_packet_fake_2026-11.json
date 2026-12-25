@@ -1,0 +1,14 @@
+{
+  "action_type": "GST_FILING_PACKET",
+  "status": "PENDING",
+  "approved_by": null,
+  "decided_at": null,
+  "created_at": "2026-12-25T12:09:28.408525+05:30",
+  "payload_hash": "08e8ed3a133401a4682a67ca318bb1dd1627b060b052f25c735205660047314d",
+  "payload": {
+    "period": "2026-11",
+    "ca_verified": false,
+    "_note": "FIXTURE ONLY: synthetic, not a filing",
+    "outward_taxable_inr": "0.00"
+  }
+}
