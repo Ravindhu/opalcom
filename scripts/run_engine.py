@@ -29,7 +29,10 @@ import sys
 from pathlib import Path
 from typing import Callable
 
-from ai_cost_governor import status as ai_status
+import re
+
+import safe_pause
+from ai_cost_governor import halt_signal, status as ai_status
 from common import DEFAULT_STAGING_DIR, REPO_ROOT, load_env, now_ist
 from send_digest import deliver
 
@@ -101,9 +104,16 @@ def ai_step(_results: dict) -> dict:
     return {"status": "OK" if state["state"] == "OK" else "ATTENTION", **state}
 
 
+API_ERROR = re.compile(r"ErpError|HTTPError|URLError|TimeoutError|ConnectionError")
+
+
 def digest_lines(results: dict) -> list[str]:
     labels = {"flipkart-orders": "Flipkart orders", "meesho-orders": "Meesho orders", "tds-msme": "TDS / MSME"}
     lines = []
+    pause = results.get("safe-pause", {})
+    if pause.get("status") == "PAUSED":
+        lines.append("SAFE PAUSE ACTIVE: " + ", ".join(pause.get("reasons", [])) +
+                     ". Proposals and live execution are halted until the promoter resumes (D10).")
     for name, label in labels.items():
         module = results.get(name, {})
         if module.get("status") == "ERROR":
@@ -392,7 +402,32 @@ def run(argv: list[str]) -> int:
 
     if args.mode == "full-cycle":
         as_of = args.as_of or now_ist().date().isoformat()
+        ai_halt = halt_signal(ai_status(now_ist().date()))
+        # Only the operational run (--notify) may record triggers. A dry-run reads the stored pause and honours it.
+        operational = bool(args.notify) and not args.dry_run
+        try:
+            if operational:
+                safe_pause.enforce(ai_halt=ai_halt)
+            else:
+                safe_pause.check()
+        except safe_pause.SafePauseActive as exc:
+            # Paused: no proposal step runs. The digest still goes out so the promoter sees why.
+            results = {"safe-pause": {"status": "PAUSED", "reasons": exc.reasons}}
+            digest = digest_step(args.notify)(results)
+            report = {"mode": "full-cycle", "as_of": as_of, "status": "PAUSED", "reasons": exc.reasons,
+                      "digest": digest.get("lines", []), "delivery": digest.get("delivery", {})}
+            print(json.dumps(report, indent=2, ensure_ascii=False, default=str))
+            return REFUSED
         results = run_full_cycle(build_full_cycle_steps(args.input_dir, args.as_of, args.staging_dir, args.notify, dry_run=args.dry_run))
+        for name, module in results.items():
+            for breach in module.get("compliance_breach", []) or []:
+                if operational:
+                    safe_pause.record_breach(name, str(breach))
+        api_failed = any(m.get("status") == "ERROR" and API_ERROR.search(str(m.get("error", "")))
+                         for m in results.values())
+        if operational:
+            safe_pause.record_api_outcome(ok=not api_failed)
+            safe_pause.evaluate({"ai_spend_halt": ai_halt})
         errors = [name for name, module in results.items() if module.get("status") == "ERROR"]
         digest = results.get("ceo-digest", {})
         report = {

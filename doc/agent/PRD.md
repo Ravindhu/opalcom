@@ -119,7 +119,7 @@ The other build documents describe the full target design. Components for post-M
 | FR-17 | Claims show a deadline and an alert 12 hours before expiry | Post-MVP |
 | FR-18 | Blind cycle counts hide system quantity; variance above 0.5% is flagged | Post-MVP |
 | FR-19 | Coupons and discounts are checked against the margin floor and deal locks before proposal | MVP (M5) |
-| FR-20 | Safe Pause Mode is proposed after 48 hours without digest acknowledgement | Post-MVP (D10) |
+| FR-20 | Safe Pause Mode is proposed after 48 hours without digest acknowledgement | Guard built (D10 locked). Marketplace holiday-mode calls not built |
 | FR-21 | Dead-stock aging alerts at 30, 60 and 90 days | Post-MVP |
 | FR-22 | Product-candidate simulator rejects candidates below 28% net margin | Post-MVP |
 
@@ -211,13 +211,13 @@ Summary only. Full detail is in `API.md`.
 | ID | Decision | Status | Recommendation / next step |
 | :--- | :--- | :--- | :--- |
 | D1 | MVP scope: six modules (M1–M6) | **Resolved** (owner, 2026-12-18) | Build order in §3.1. Post-MVP items in §3.2 are not built until the owner moves them in |
-| D2 | Storefront: ERPNext Webshop or Next.js | Open | ERPNext Webshop for MVP; Next.js later if needed |
-| D3 | Meesho integration method | Open (CSV assumed) | CSV ingestion for MVP |
+| D2 | Storefront: ERPNext Webshop or Next.js | **Locked (promoter, 2026-12-25)** | ERPNext webshop with Frappe payments (Razorpay, COD). Next.js deferred to Post-MVP |
+| D3 | Meesho integration method | **Locked (promoter, 2026-12-25)** | Supplier CSV upload via `sync_meesho_csv.py` |
 | D4 | Flipkart ingestion | **Resolved** (owner, 2026-12-18) | XLSX/CSV fallback for MVP (`sync_flipkart_csv.py`). Live Seller API (`sync_flipkart.py`) deferred to Phase 2 |
-| D5 | Deployment path | Open | `/opt/ecommerce-brain/` on the VPS, updated by `git pull` from `main` after review. Scripts live in the repo under `scripts/` |
+| D5 | Deployment path | **Locked (promoter, 2026-12-25)** | Single Ubuntu 24.04 VPS: Docker ERPNext and MinIO, Python .venv engine. Executor timer ships disabled until staging verification. Earlier path note:  `/opt/ecommerce-brain/` on the VPS, updated by `git pull` from `main` after review. Scripts live in the repo under `scripts/` |
 | D6 | Current Anthropic model lineup | **Resolved** | `claude-haiku-5-5` (parsing, digests), `claude-sonnet-5-5` (standard operations), `claude-opus-5-5` (complex multi-state GST and CFO audits). Per `context.md` §5 and `CLAUDE.md` §2B |
-| D7 | Legal entity type and remaining `[REPLACE_…]` placeholders in `context.md` | **Pending owner** | Fill before any live run |
+| D7 | Legal entity type and remaining `[REPLACE_…]` placeholders in `context.md` | **Policy locked (ENV_AND_PROFILE_ONLY); values pending on the VPS** | Real values only in `.env` and `data/company_profile.json`. Live execution is refused while a placeholder remains |
 | D8 | Approval gate for auto-staged changes | **Resolved** | Auto-adjustments (±2% price, POs under ₹15,000) create `PENDING` records only. Zero silent live writes. `CLAUDE.md` §2A and `context.md` §4 |
 | D9 | CA sign-off on tax rates, thresholds, due dates, TDS base and retention | **Pending CA** | Structural defaults until the CA signs off. Items to confirm: 194C/194J rates and the 194J 2% sub-case; 7th and March 30-April due dates; TDS base; 43B(h) scope for Medium enterprises and reference date; retention period |
-| D10 | Safe Pause Mode: confirm channel holiday-mode APIs and whether it is MVP | Open | Post-MVP. Confirm feasibility before build |
+| D10 | Safe Pause Mode | **Locked (SAFE_PAUSE_POLICY_V1, 2026-12-25)** | Pauses on AI spend at 85%, three consecutive API failures, or a margin or D9 breach. Explicit promoter resume only. Marketplace holiday-mode calls are not built
 

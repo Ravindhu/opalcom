@@ -53,6 +53,12 @@ def summarise(today: date, entry: dict | None, config_path: Path = DEFAULT_CONFI
     }
 
 
+def halt_signal(state: dict) -> bool:
+    """True when today's spend has reached the halt level. This is the D10 trigger AI_SPEND_AT_85_PERCENT.
+    run_engine and execute_approved pass it to safe_pause, which does the pausing."""
+    return state.get("state") == "HALT_NON_CRITICAL"
+
+
 def status(
     today: date,
     usage_path: Path = DEFAULT_USAGE_LOG,

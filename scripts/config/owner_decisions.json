@@ -1,0 +1,55 @@
+{
+  "_note": "Owner decisions locked by the promoter. These are policy choices, not identifiers. No GSTIN, LUT ARN, AD code, IEC, PAN or company name belongs in this file (D7). Those values are read only from the git-ignored .env and data/company_profile.json.",
+  "locked_by": "promoter",
+  "locked_on": "2026-12-25",
+  "decisions": {
+    "D2": {
+      "title": "Storefront stack",
+      "status": "LOCKED",
+      "value": "ERPNEXT_NATIVE_WEBSHOP",
+      "summary": "ERPNext webshop with Frappe payments (Razorpay and COD). The Next.js storefront is deferred to Post-MVP."
+    },
+    "D3": {
+      "title": "Meesho ingestion method",
+      "status": "LOCKED",
+      "value": "SUPPLIER_CSV_UPLOAD",
+      "summary": "Meesho order CSV uploaded by hand and read by scripts/sync_meesho_csv.py."
+    },
+    "D5": {
+      "title": "Deployment path",
+      "status": "LOCKED",
+      "value": "SINGLE_UBUNTU_2404_VPS",
+      "summary": "One Ubuntu 24.04 VPS. Docker runs ERPNext and MinIO, and the Python .venv runs the engine. The executor timer ships disabled until staging verification."
+    },
+    "D7": {
+      "title": "Legal entity and identity policy",
+      "status": "LOCKED",
+      "value": "ENV_AND_PROFILE_ONLY",
+      "summary": "All real company identifiers are read only from git-ignored .env and data/company_profile.json. Live execution is refused while a placeholder remains.",
+      "values_status": "PENDING_VPS_ENV",
+      "required_env": [
+        "COMPANY_IMPORTER_NAME",
+        "COMPANY_ADDRESS",
+        "COMPANY_GSTIN",
+        "COMPANY_IEC",
+        "COMPANY_LUT_ARN",
+        "COMPANY_AD_CODE"
+      ],
+      "placeholder_prefixes": ["[REPLACE_", "TODO_", "CHANGE_ME", "your_"]
+    },
+    "D10": {
+      "title": "Safe Pause Mode",
+      "status": "LOCKED",
+      "value": "SAFE_PAUSE_POLICY_V1",
+      "summary": "Automatic pause on (a) AI spend at or above the 85% cap, (b) three or more consecutive API failures, or (c) a margin-floor or D9 compliance breach. Only an explicit promoter resume lifts it.",
+      "trigger_names": [
+        "AI_SPEND_AT_85_PERCENT",
+        "API_FAILURES_3_CONSECUTIVE",
+        "MARGIN_OR_D9_BREACH",
+        "DIGEST_UNACK_48H"
+      ],
+      "note": "DIGEST_UNACK_48H is the 48-hour digest rule from CLAUDE.md §2C. It is kept as a fourth trigger because the rule is a hard guardrail, and it is not in the owner's three-trigger wording. The promoter should confirm it.",
+      "resume": "python3 scripts/safe_pause.py --resume --actor-id <id> --reason \"<text>\""
+    }
+  }
+}

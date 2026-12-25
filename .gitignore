@@ -31,3 +31,7 @@ data/compliance_vault/
 # Telegram approval poll state and its lock (scripts/telegram_approval_bot.py): runtime only, never committed
 data/telegram_approval_state.json
 data/telegram_approval_state.json.lock
+
+# Safe Pause Mode state and lock (scripts/safe_pause.py, D10): runtime only, never committed
+data/safe_pause_state.json
+data/safe_pause_state.json.lock

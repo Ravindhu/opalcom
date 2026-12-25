@@ -30,7 +30,10 @@ from pathlib import Path
 
 from approval_store import APPROVED, ApprovalError, append_audit, atomic_write_json, file_lock, load_record, require_live
 from common import DEFAULT_STAGING_DIR, REPO_ROOT, load_env, now_ist
+from ai_cost_governor import halt_signal, status as ai_status
 from config_util import load_automation_rules
+import owner_decisions
+import safe_pause
 from erpnext_client import ErpClient, ErpError
 from margin_rules import dec, floor_price_inc_gst
 import sync_shiprocket as sr
@@ -367,6 +370,8 @@ def run(argv: list[str]) -> int:
     try:
         if args.live:
             require_live(True)
+            safe_pause.enforce(ai_halt=halt_signal(ai_status(now_ist().date())))
+            owner_decisions.require_d7_ready(dict(os.environ))
     except ApprovalError as exc:
         print(json.dumps({"status": "REFUSED", "reason": str(exc)}, indent=2))
         return EXIT_REFUSED

@@ -749,6 +749,45 @@ def check_live_bridge_tools() -> None:
                "telegram --poll-once is refused without --live and env (exit 3)")
 
 
+def check_owner_decisions_and_safe_pause() -> None:
+    """Locked owner decisions (D2/D3/D5/D7/D10) validate, the D7 gate reports names only, and the Safe Pause lifecycle
+    (pause, refused resume, resume) runs in a temporary state file and audit log, never the owner's real files."""
+    import tempfile
+
+    code, out_txt, err = run_cmd([str(SCRIPTS / "owner_decisions.py"), "--validate"])
+    doc = parse_json(out_txt) or {}
+    ok = code == 0 and doc.get("status") == "OK"
+    record("PASS" if ok else "FAIL", "owner decisions D2/D3/D5/D7/D10 are LOCKED and valid",
+           "" if ok else f"exit {code}; {(err or out_txt).strip()[:200]}")
+
+    code, out_txt, err = run_cmd([str(SCRIPTS / "owner_decisions.py"), "--d7-check"])
+    doc = parse_json(out_txt) or {}
+    consistent = (doc.get("status") == "READY" and code == 0) or (doc.get("status") == "REFUSED" and code == 3)
+    names_only = all(name.startswith("COMPANY_") for name in doc.get("missing_or_placeholder", []))
+    ok = consistent and names_only
+    record("PASS" if ok else "FAIL", "D7 gate reports status and variable names only (no values)",
+           "" if ok else f"exit {code}; {(err or out_txt).strip()[:200]}")
+
+    with tempfile.TemporaryDirectory() as tmp:
+        state, audit = Path(tmp) / "safe_pause_state.json", Path(tmp) / "audit.jsonl"
+        base = [str(SCRIPTS / "safe_pause.py"), "--state-path", str(state), "--audit-path", str(audit)]
+        code, out_txt, err = run_cmd(base + ["--evaluate", "--ai-halt"])
+        paused = parse_json(out_txt) or {}
+        ok = code == 3 and paused.get("paused") is True and "AI_SPEND_AT_85_PERCENT" in paused.get("reasons", [])
+        record("PASS" if ok else "FAIL", "Safe Pause: AI spend at 85% pauses (exit 3)",
+               "" if ok else f"exit {code}; {(err or out_txt).strip()[:200]}")
+        code, out_txt, err = run_cmd(base + ["--resume", "--actor-id", "verifier", "--reason", "short"])
+        record("PASS" if code == 3 else "FAIL", "Safe Pause: a resume without a real reason is refused (exit 3)")
+        code, out_txt, err = run_cmd(base + ["--resume", "--actor-id", "verifier",
+                                             "--reason", "verifier lifecycle check"])
+        record("PASS" if code == 0 else "FAIL", "Safe Pause: explicit resume with actor and reason lifts the pause (exit 0)",
+               "" if code == 0 else f"exit {code}; {(err or out_txt).strip()[:200]}")
+        code, out_txt, err = run_cmd(base + ["--status"])
+        doc = parse_json(out_txt) or {}
+        ok = code == 0 and doc.get("paused") is False
+        record("PASS" if ok else "FAIL", "Safe Pause: status is clear after resume (exit 0)")
+
+
 def check_deploy_executor_units() -> None:
     """Executor unit files exist, run --live, use a 15-minute interval, and install.sh ships them disabled."""
     svc = REPO_ROOT / "deploy" / "opalcom-executor.service"
@@ -1210,6 +1249,7 @@ def main(argv: list[str] | None = None) -> int:
     check_erpnext_payments()
     check_implementation_gaps()
     check_live_bridge_tools()
+    check_owner_decisions_and_safe_pause()
     check_inspect_fixtures()
     pending = check_dry_runs()
     pending += check_full_cycle()

@@ -62,7 +62,7 @@ Not built, by design: COD confirmation firewall, drawing-power statement, return
 - **O6** Shiprocket account details for AWB checks.
 - **O7** Telegram bot token and chat ID in `.env` (for the live digest). Left unset is safe: sends stay refused.
 - **O8** Webhook domain for Razorpay (production HTTPS).
-- **O9** Decisions D2, D3, D5, D10 (storefront, Meesho method, deploy path, Safe Pause).
+- **O9** LOCKED by the promoter on 2026-12-25: D2, D3, D5, D10 (recorded in `scripts/config/owner_decisions.json`). Still open: the real D7 values in `.env` and `data/company_profile.json` on the VPS (O1). The promoter should also confirm the 48-hour digest trigger carried from CLAUDE.md §2C into D10.
 
 ## 6. Recommended features (ranked by reduction of manual work)
 
@@ -90,4 +90,7 @@ Filled in as each fix lands.
 - F3 done: `rate_card_drift.py`. Placeholder cards blocked, no alert raised. Boundary test at 1.5%.
 - F4 done: `sync_webstore_csv.py`, provisional mapping, `mapping_verified` on the staged payload.
 - F5 done: README MVP table refreshed; skill `skills/fulfilment-pricing-guards/SKILL.md` added.
+- Owner decisions (2026-12-25): D2, D3, D5, D10 LOCKED; D7 policy LOCKED, values pending on the VPS. Recorded in `scripts/config/owner_decisions.json`, validated by `scripts/owner_decisions.py --validate`.
+- D10 Safe Pause wired: `scripts/safe_pause.py` (state in git-ignored `data/safe_pause_state.json`). Gates: `run_engine.py` (operational run enforces, dry-run reads only), `execute_approved.py --live`, and `ai_cost_governor.halt_signal`. Resume is explicit: `safe_pause.py --resume --actor-id ID --reason TEXT`.
+- D7 gate: live execution refused while any required `COMPANY_*` variable is blank or a placeholder. Only names are printed.
 - Tests: 755 OK (suite). Verifier: 153 checks, 152 pass, 1 pre-existing .env warning, 0 fail.
