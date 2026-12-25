@@ -1,0 +1,8 @@
+{
+  "_note": "FAKE FIXTURE GSTINs only. The real profile is data/company_profile.json (git-ignored).",
+  "branch_gstins": {
+    "33": "33AAAAA0000A1Z5",
+    "27": "27AAAAA0000A1Z5",
+    "07": "07AAAAA0000A1Z5"
+  }
+}

@@ -1,0 +1,63 @@
+{
+  "_notes": "PLANNING DEFAULTS pending owner and CA review. Tax-related items (e-invoice, e-way bill, IST) are ca_verified false (D9). Floors come from automation_rules.json margin.floor_pct, not from this file.",
+  "ca_verified": false,
+  "schema_verified": false,
+  "contribution": {
+    "margin_threshold_pct": "15",
+    "velocity_threshold_days": 60,
+    "clearance_discount_pct": "20",
+    "ad_cut_pct": "50"
+  },
+  "d2c": {
+    "windows_days": [
+      30,
+      60,
+      90
+    ],
+    "window_tolerance_days": 5,
+    "due_lead_days": 7,
+    "vip_threshold_inr": "20000",
+    "vip_platinum_threshold_inr": "50000",
+    "b2b_min_orders": 3,
+    "b2b_min_units_per_order": 20,
+    "storefront_base_url": "",
+    "storefront_note": "Set the direct storefront base URL in company settings. Blank means links are withheld."
+  },
+  "ist": {
+    "transfer_cost_per_unit_inr": "4.00",
+    "cover_months": 1,
+    "home_state_code": "33",
+    "hub_map": {
+      "MH": "APOB",
+      "KA": "APOB",
+      "DL": "VPOB",
+      "UP": "VPOB"
+    },
+    "unverified_items": [
+      "hub_state_codes (APOB to 27, VPOB to 07) are placeholders for the owner to confirm from the hub records; the state of each hub decides which branch GSTIN applies.",
+      "Hub-to-state mapping (APOB and VPOB) is an owner input; the state of each hub must be confirmed from the FBA and FBF records.",
+      "Transfer cost per unit is an estimate; the courier rate card is not checked here.",
+      "Stock Entry - Material Transfer is not a taxable sale (CLAUDE.md \u00a73A.1); CA to confirm the e-way bill treatment."
+    ],
+    "hub_state_codes": {
+      "APOB": "27",
+      "VPOB": "07"
+    }
+  },
+  "einvoice": {
+    "ewb_threshold_inr": "50000",
+    "supply_types": [
+      "B2B",
+      "SEZWP",
+      "SEZWOP",
+      "EXPWP",
+      "EXPWOP",
+      "DEXP"
+    ],
+    "unverified_items": [
+      "E-invoice turnover applicability threshold is not checked by this script; the CA confirms which invoices must carry an IRN.",
+      "NIC IRP payload key names follow the published schema shape; they are not checked against a live GSP sandbox.",
+      "E-way bill Part-A and Part-B field rules, and the consignment value threshold, are CA items."
+    ]
+  }
+}

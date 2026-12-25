@@ -1,0 +1,5 @@
+customer_ref,first_name,phone,email,marketing_consent
+CUST-001,Test,+910000000101,cust-001@example.invalid,Y
+CUST-002,Test,+910000000102,cust-002@example.invalid,N
+CUST-003,Test,+910000000103,cust-003@example.invalid,Y
+CUST-004,Test,+910000000104,cust-004@example.invalid,Y

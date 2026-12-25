@@ -1,0 +1,5 @@
+sku,net_sales_inr,cogs_inr,landed_duty_inr,ad_spend_inr,forward_courier_inr,rto_loss_inr,marketplace_commission_inr,storage_fee_inr,inventory_value_inr,days_of_stock
+SKU-STAR-01,300000,90000,12000,30000,24000,6000,45000,3000,120000,35
+SKU-COW-02,200000,80000,0,8000,12000,2000,30000,2000,150000,95
+SKU-BLEED-03,250000,200000,25000,60000,30000,25000,40000,2000,40000,20
+SKU-TRAP-04,40000,30000,5000,6000,8000,4000,6000,3000,200000,200

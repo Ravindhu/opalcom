@@ -1,0 +1,6 @@
+sku,channel,our_price_inc_gst,competitor_price_inc_gst,competitor_in_stock,competitor_reviews_30d,our_buybox_share_pct,mrp_inr
+SKU-A-01,AMAZON,499.00,520.00,N,4,40,699.00
+SKU-A-01,FLIPKART,499.00,455.00,Y,22,30,699.00
+SKU-B-02,MEESHO,199.00,189.00,Y,9,35,249.00
+SKU-C-03,AMAZON,149.00,149.00,Y,2,80,199.00
+SKU-D-04,AMAZON,89.00,95.00,Y,1,55,120.00

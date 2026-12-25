@@ -1,0 +1,5 @@
+sku,unit_variable_cost_inr,fee_pct,gst_pct,campaign_deal_lock
+SKU-A-01,220.00,15,18,0
+SKU-B-02,110.00,15,18,0
+SKU-C-03,90.00,15,18,1
+SKU-D-04,60.00,15,18,0

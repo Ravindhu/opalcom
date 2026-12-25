@@ -501,6 +501,82 @@ def check_growth_ops() -> None:
         record("PASS" if code == 3 and "REFUSED" in out_txt else "FAIL", "studio prep --live is refused (exit 3)")
 
 
+def check_advanced_scaling() -> None:
+    """Advanced scaling dry-runs (Buy-Box intel, SKU contribution matrix, D2C retention, IST allocator, e-invoice and
+    e-way bill bridge): PENDING outputs with fixture counts, the absent-profile GSTIN block, no fixture GSTIN in the
+    output, and --live refused with exit 3 for each script."""
+    import tempfile
+
+    fixture_gstin = "33AAAAA0000A1Z5"
+    with tempfile.TemporaryDirectory() as tmp:
+        out = Path(tmp)
+        code, out_txt, err = run_cmd([str(SCRIPTS / "competitor_buybox_intel.py"), "--dry-run", "--as-of", "2026-12-25",
+                                      "--out-root", str(out)])
+        doc = json.loads((out / "buybox_reprice_20261225.json").read_text(encoding="utf-8")) if code == 0 else {}
+        ok = doc.get("status") == "PENDING" and doc.get("counts") == {
+            "BUYBOX_DEFENSE_DROP": 1, "LOCKED": 1, "MARGIN_CAPTURE_HIKE": 1, "NO_SIGNAL": 2}
+        record("PASS" if ok else "FAIL", "Buy-Box intel dry-run: 1 hike, 1 defence drop, 1 deal lock, 2 no-signal (PENDING)",
+               "" if ok else f"exit {code}; {(err or out_txt).strip()[:200]}")
+        code, out_txt, err = run_cmd([str(SCRIPTS / "competitor_buybox_intel.py"), "--live"])
+        record("PASS" if code == 3 and "REFUSED" in out_txt else "FAIL", "Buy-Box intel --live is refused (exit 3)")
+
+        code, out_txt, err = run_cmd([str(SCRIPTS / "sku_contribution_matrix.py"), "--dry-run", "--as-of", "2026-12-25",
+                                      "--out-root", str(out)])
+        doc = json.loads((out / "sku_portfolio_actions_20261225.json").read_text(encoding="utf-8")) if code == 0 else {}
+        quads = doc.get("quadrants", {})
+        ok = doc.get("status") == "PENDING" and {k: len(v) for k, v in quads.items()} == {
+            "STAR": 1, "CASH_COW": 1, "MARGIN_BLEEDER": 1, "DEAD_CASH_TRAP": 1}
+        record("PASS" if ok else "FAIL", "SKU matrix dry-run: one SKU in each of the 4 quadrants (PENDING)",
+               "" if ok else f"exit {code}; {(err or out_txt).strip()[:200]}")
+        code, out_txt, err = run_cmd([str(SCRIPTS / "sku_contribution_matrix.py"), "--live"])
+        record("PASS" if code == 3 and "REFUSED" in out_txt else "FAIL", "SKU matrix --live is refused (exit 3)")
+
+        code, out_txt, err = run_cmd([str(SCRIPTS / "d2c_retention_engine.py"), "--dry-run", "--as-of", "2026-12-25",
+                                      "--out-root", str(out)])
+        doc = json.loads((out / "retention_campaigns_20261225.json").read_text(encoding="utf-8")) if code == 0 else {}
+        ok = doc.get("status") == "PENDING" and doc.get("campaign_count") == 1 and doc.get("skipped_count") == 0
+        record("PASS" if ok else "FAIL", "D2C retention dry-run: 1 PENDING campaign, zero-commission link gated (PENDING)",
+               "" if ok else f"exit {code}; {(err or out_txt).strip()[:200]}")
+        code, out_txt, err = run_cmd([str(SCRIPTS / "d2c_retention_engine.py"), "--live"])
+        record("PASS" if code == 3 and "REFUSED" in out_txt else "FAIL", "D2C retention --live is refused (exit 3)")
+
+        ist_fixture_profile = REPO_ROOT / "scripts" / "tests" / "fixtures" / "advanced" / "ist" / "company_profile.fixture.json"
+        code, out_txt, err = run_cmd([str(SCRIPTS / "regional_stock_allocator.py"), "--dry-run", "--as-of", "2026-12-25",
+                                      "--profile", str(ist_fixture_profile), "--out-root", str(out)])
+        doc = json.loads((out / "ist_allocation_20261225.json").read_text(encoding="utf-8")) if code == 0 else {}
+        proposals = doc.get("proposals", [])
+        ok = (doc.get("status") == "PENDING" and doc.get("ca_verified") is False and len(proposals) == 2
+              and all(p.get("status") == "PENDING" and p.get("taxable_sale") is False for p in proposals))
+        leaked = fixture_gstin in (out / "ist_allocation_20261225.json").read_text(encoding="utf-8")
+        record("PASS" if ok and not leaked else "FAIL",
+               "IST allocator dry-run with fixture profile: 2 PENDING proposals, ca_verified false, no GSTIN value written",
+               "" if ok and not leaked else f"exit {code}; leaked={leaked}; {(err or out_txt).strip()[:200]}")
+        code, out_txt, err = run_cmd([str(SCRIPTS / "regional_stock_allocator.py"), "--dry-run", "--as-of", "2026-12-25",
+                                      "--profile", str(out / "no_such_profile.json"), "--out-root", str(out)])
+        doc = json.loads((out / "ist_allocation_20261225.json").read_text(encoding="utf-8")) if code == 0 else {}
+        proposals = doc.get("proposals", [])
+        ok = bool(proposals) and all(p.get("status") == "BLOCKED_GSTIN" for p in proposals)
+        record("PASS" if ok else "FAIL", "IST allocator with no company profile blocks every proposal (BLOCKED_GSTIN)",
+               "" if ok else f"exit {code}; {(err or out_txt).strip()[:200]}")
+        code, out_txt, err = run_cmd([str(SCRIPTS / "regional_stock_allocator.py"), "--live"])
+        record("PASS" if code == 3 and "REFUSED" in out_txt else "FAIL", "IST allocator --live is refused (exit 3)")
+
+        code, out_txt, err = run_cmd([str(SCRIPTS / "einvoice_eway_bridge.py"), "--dry-run", "--as-of", "2026-12-25",
+                                      "--out-root", str(out)])
+        doc = json.loads((out / "einvoice_ewb_20261225.json").read_text(encoding="utf-8")) if code == 0 else {}
+        by_no = {i.get("invoice_no"): i for i in doc.get("invoices", [])}
+        ok = (doc.get("status") == "PENDING" and doc.get("ca_verified") is False and doc.get("schema_verified") is False
+              and by_no.get("INV-2026-0001", {}).get("ewb", {}).get("status") == "EWB_NOT_REQUIRED"
+              and by_no.get("INV-2026-0002", {}).get("irn", {}).get("status") == "IRN_FIELDS_MISSING"
+              and by_no.get("INV-2026-0002", {}).get("ewb", {}).get("status") == "EWB_FIELDS_MISSING"
+              and by_no.get("INV-2026-0003", {}).get("irn", {}).get("status") == "IRN_NOT_REQUIRED")
+        record("PASS" if ok else "FAIL",
+               "e-invoice bridge dry-run: IRN and E-Way Bill statuses for B2B, B2C and consignment cases (PENDING, D9)",
+               "" if ok else f"exit {code}; {(err or out_txt).strip()[:200]}")
+        code, out_txt, err = run_cmd([str(SCRIPTS / "einvoice_eway_bridge.py"), "--live"])
+        record("PASS" if code == 3 and "REFUSED" in out_txt else "FAIL", "e-invoice bridge --live is refused (exit 3)")
+
+
 def check_deploy_executor_units() -> None:
     """Executor unit files exist, run --live, use a 15-minute interval, and install.sh ships them disabled."""
     svc = REPO_ROOT / "deploy" / "opalcom-executor.service"
@@ -957,6 +1033,7 @@ def main(argv: list[str] | None = None) -> int:
     check_tds_msme_packets()
     check_image_sync()
     check_growth_ops()
+    check_advanced_scaling()
     check_inspect_fixtures()
     pending = check_dry_runs()
     pending += check_full_cycle()

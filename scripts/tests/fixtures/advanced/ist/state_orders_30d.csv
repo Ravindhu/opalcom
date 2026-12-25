@@ -1,0 +1,6 @@
+state_code,sku,units_30d,ship_fee_home_inr,ship_fee_regional_inr
+MH,SKU-A-01,90,65,42
+KA,SKU-A-01,60,58,40
+DL,SKU-A-01,25,72,70
+TN,SKU-A-01,120,45,45
+MH,SKU-B-02,30,30,28
