@@ -160,3 +160,9 @@ against the official text of Section 49(5)/49A and Rule 88A before any payment.
 - `scripts/reconcile_settlements.py` is referenced in the source request but does not exist in the repo. Settlement
   reconciliation is not part of this packet.
 - All statutory rates, thresholds and the rules above remain under CA sign-off (D9). `ca_verified` stays `false`.
+
+## Related skills
+
+- `tds-msme-compliance` covers the TDS deduction packet (194C, 194H, 194I, 194J, 194Q), the Section 194O reconciliation,
+  and the MSME 43B(h) 15/45-day aging alerts. Those TDS and MSME figures reach the CA through that skill, not this one.
+  Its CA sign-off checklist (D9) lists the items still unverified.

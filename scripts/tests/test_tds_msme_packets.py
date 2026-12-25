@@ -290,5 +290,54 @@ class MsmeAgingTests(unittest.TestCase):
                     self.assertEqual(m[:5], "ZZZZZ", f"{f.name}: {m}")
 
 
+class GuardCrossCheckTests(unittest.TestCase):
+    def _classified(self):
+        return [msme.classify(r, date(2026, 12, 24), MSME_RULES) for r in msme.read_csv(msme.FIXTURE_DIR / "msme_unpaid_2026-12.csv")]
+
+    def _guard(self):
+        return msme.load_guard_payload(msme.FIXTURE_DIR / "guard_ap_batch_sample.json")
+
+    def test_fixture_guard_proposal_agrees_on_every_unpaid_micro_small_invoice(self):
+        cross = msme.guard_cross_check(self._classified(), self._guard())
+        self.assertTrue(cross)
+        self.assertEqual({c["result"] for c in cross}, {"AGREE"})
+        self.assertNotIn("MD-006", [c["invoice_no"] for c in cross])  # Medium is CA-review only, not cross-checked
+
+    def test_breach_flag_disagreement_is_a_mismatch(self):
+        guard = self._guard()
+        for i in guard["items"]:
+            if i["invoice_no"] == "SM-003":
+                i["legal_limit_exceeded"] = True  # guard says breached, tracker says due in 3 days
+        cross = {c["invoice_no"]: c for c in msme.guard_cross_check(self._classified(), guard)}
+        self.assertEqual(cross["SM-003"]["result"], "MISMATCH")
+
+    def test_invoice_missing_from_guard_or_tracker_is_reported(self):
+        guard = self._guard()
+        guard["items"] = [i for i in guard["items"] if i["invoice_no"] != "MI-001"]
+        guard["items"].append({"invoice_no": "ONLY-GUARD", "msme_type": "Small", "legal_limit_exceeded": False})
+        cross = {c["invoice_no"]: c["result"] for c in msme.guard_cross_check(self._classified(), guard)}
+        self.assertEqual(cross["MI-001"], "MISSING_IN_GUARD")
+        self.assertEqual(cross["ONLY-GUARD"], "MISSING_IN_TRACKER")
+
+    def test_paid_invoices_are_not_cross_checked(self):
+        cross = msme.guard_cross_check(self._classified(), self._guard())
+        self.assertNotIn("MI-007", [c["invoice_no"] for c in cross])  # paid on time
+        self.assertNotIn("SM-008", [c["invoice_no"] for c in cross])  # paid late
+
+    def test_run_tracker_records_disagreement_count(self):
+        guard = self._guard()
+        guard["items"][2]["legal_limit_exceeded"] = True
+        with tempfile.TemporaryDirectory() as t:
+            d = msme.run_tracker(msme.read_csv(msme.FIXTURE_DIR / "msme_unpaid_2026-12.csv"), date(2026, 12, 24), MSME_RULES,
+                                 Path(t), guard_payload=guard)
+        self.assertEqual(d["guard_disagreements"], 1)
+
+    def test_cli_with_guard_proposal_exits_zero(self):
+        with tempfile.TemporaryDirectory() as t, contextlib.redirect_stdout(io.StringIO()):
+            code = msme.run(["--as-of", "2026-12-24", "--dry-run", "--output-dir", t,
+                             "--guard-proposal", str(msme.FIXTURE_DIR / "guard_ap_batch_sample.json")])
+        self.assertEqual(code, 0)
+
+
 if __name__ == "__main__":
     unittest.main()

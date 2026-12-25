@@ -409,6 +409,12 @@ def check_tds_msme_packets() -> None:
     ok = counts.get("BREACHED") == 2 and counts.get("DUE_WITHIN_7") == 2 and counts.get("PAID_LATE_43BH_RISK") == 1
     record("PASS" if ok else "FAIL", "MSME aging dry-run alerts: 2 breached, 2 due in 7 days, 1 paid late (as-of 2026-12-24)",
            "" if ok else f"exit {code}; counts {counts}; {(err or out).strip()[:200]}")
+    code, out, err = run_cmd([str(SCRIPTS / "msme_aging_tracker.py"), "--as-of", "2026-12-24", "--dry-run",
+                              "--guard-proposal", str(REPO_ROOT / "scripts" / "tests" / "fixtures" / "msme" / "guard_ap_batch_sample.json")])
+    xdigest = msme_dir / "msme_digest_20261224.json"
+    disagreements = json.loads(xdigest.read_text(encoding="utf-8")).get("guard_disagreements") if code == 0 and xdigest.exists() else None
+    record("PASS" if disagreements == 0 else "FAIL", "MSME tracker agrees with tds_msme_guard on every unpaid Micro/Small invoice (fixture)",
+           "" if disagreements == 0 else f"exit {code}; disagreements {disagreements}")
     code, out, err = run_cmd([str(SCRIPTS / "msme_aging_tracker.py"), "--as-of", "2026-12-24", "--live"])
     record("PASS" if code == 3 and "REFUSED" in out else "FAIL", "MSME aging --live is refused (exit 3)")
 

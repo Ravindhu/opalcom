@@ -1,0 +1,66 @@
+{
+  "run_id": "ap-tds-fixture-sample",
+  "action_type": "AP_BATCH",
+  "status": "PENDING",
+  "mode": "dry-run",
+  "payload": {
+    "as_of": "2026-12-24",
+    "items": [
+      {
+        "invoice_no": "MI-001",
+        "supplier": "S-MICRO-01",
+        "msme_type": "Micro",
+        "days_outstanding": 23,
+        "legal_limit_days": 15,
+        "legal_limit_exceeded": true,
+        "gross_amount": "50000.00"
+      },
+      {
+        "invoice_no": "SM-002",
+        "supplier": "S-SMALL-02",
+        "msme_type": "Small",
+        "days_outstanding": 33,
+        "legal_limit_days": 15,
+        "legal_limit_exceeded": true,
+        "gross_amount": "120000.00"
+      },
+      {
+        "invoice_no": "SM-003",
+        "supplier": "S-SMALL-03",
+        "msme_type": "Small",
+        "days_outstanding": 12,
+        "legal_limit_days": 15,
+        "legal_limit_exceeded": false,
+        "gross_amount": "80000.00"
+      },
+      {
+        "invoice_no": "MI-004",
+        "supplier": "S-MICRO-04",
+        "msme_type": "Micro",
+        "days_outstanding": 6,
+        "legal_limit_days": 45,
+        "legal_limit_exceeded": false,
+        "gross_amount": "30000.00"
+      },
+      {
+        "invoice_no": "SM-005",
+        "supplier": "S-SMALL-05",
+        "msme_type": "Small",
+        "days_outstanding": 14,
+        "legal_limit_days": 15,
+        "legal_limit_exceeded": false,
+        "gross_amount": "45000.00"
+      },
+      {
+        "invoice_no": "MD-006",
+        "supplier": "S-MEDIUM-06",
+        "msme_type": "Medium",
+        "days_outstanding": 53,
+        "legal_limit_days": 45,
+        "legal_limit_exceeded": true,
+        "gross_amount": "300000.00"
+      }
+    ],
+    "total_payable_unpaid": "0.00"
+  }
+}

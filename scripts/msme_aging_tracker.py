@@ -104,7 +104,40 @@ def digest_lines(rows: list[dict]) -> list[str]:
     return lines
 
 
-def run_tracker(rows: list[dict], as_of: date, rules: dict, output_dir: Path) -> dict:
+def load_guard_payload(path: Path) -> dict:
+    """Payload of a tds_msme_guard AP_BATCH proposal (the record's "payload" key, or a bare payload)."""
+    doc = json.loads(path.read_text(encoding="utf-8"))
+    return doc.get("payload", doc)
+
+
+def guard_cross_check(classified: list[dict], guard_payload: dict) -> list[dict]:
+    """Compare this tracker's BREACHED flag with the guard's legal_limit_exceeded for each unpaid Micro or Small invoice.
+    Both use the same reference date and limit, so disagreement means one of them is wrong or out of date. The digest
+    keeps one line per invoice either way; this only reports agreement."""
+    guard = {i["invoice_no"]: i for i in guard_payload.get("items", []) if i.get("msme_type") in ("Micro", "Small")}
+    out, seen = [], set()
+    for r in classified:
+        if r["udyam_class"] not in ("Micro", "Small") or str(r["status"]).startswith("PAID"):
+            continue
+        seen.add(r["invoice_no"])
+        g = guard.get(r["invoice_no"])
+        if g is None:
+            out.append({"invoice_no": r["invoice_no"], "tracker_status": r["status"], "guard_legal_limit_exceeded": "",
+                        "result": "MISSING_IN_GUARD"})
+            continue
+        guard_flag = bool(g.get("legal_limit_exceeded"))
+        tracker_flag = r["status"] == "BREACHED"
+        out.append({"invoice_no": r["invoice_no"], "tracker_status": r["status"],
+                    "guard_legal_limit_exceeded": guard_flag,
+                    "result": "AGREE" if guard_flag == tracker_flag else "MISMATCH"})
+    for inv in guard:
+        if inv not in seen:
+            out.append({"invoice_no": inv, "tracker_status": "", "guard_legal_limit_exceeded": bool(guard[inv].get("legal_limit_exceeded")),
+                        "result": "MISSING_IN_TRACKER"})
+    return out
+
+
+def run_tracker(rows: list[dict], as_of: date, rules: dict, output_dir: Path, guard_payload: dict | None = None) -> dict:
     classified = [classify(r, as_of, rules) for r in rows]
     output_dir.mkdir(parents=True, exist_ok=True)
     counts: dict[str, int] = {}
@@ -116,6 +149,10 @@ def run_tracker(rows: list[dict], as_of: date, rules: dict, output_dir: Path) ->
     write_csv(output_dir / f"msme_aging_{tag}.csv", classified or [{"status": "NONE"}])
     digest = {**head, "counts": counts, "alerts": sum(1 for r in classified if r["alert"]), "digest_lines": lines,
               "medium_for_ca_review": [r["invoice_no"] for r in classified if r["status"] == "MEDIUM_CA_REVIEW"]}
+    if guard_payload is not None:
+        cross = guard_cross_check(classified, guard_payload)
+        digest["guard_cross_check"] = cross
+        digest["guard_disagreements"] = sum(1 for c in cross if c["result"] != "AGREE")
     write_json(output_dir / f"msme_digest_{tag}.json", digest)
     return digest
 
@@ -128,15 +165,21 @@ def run(argv: list[str] | None = None) -> int:
     parser.add_argument("--input-dir", type=Path, default=FIXTURE_DIR)
     parser.add_argument("--input-file", default="msme_unpaid_2026-12.csv")
     parser.add_argument("--output-dir", type=Path, default=None)
+    parser.add_argument("--guard-proposal", type=Path, default=None,
+                        help="Optional tds_msme_guard AP_BATCH proposal JSON to cross-check against.")
     args = parser.parse_args(argv)
     if args.live:
         print(json.dumps({"status": "REFUSED", "reason": LIVE_REFUSAL}, indent=2))
         return EXIT_REFUSED
     as_of = _date(args.as_of, "--as-of")
     out_dir = args.output_dir or (STAGING_ROOT / "msme_aging")
-    digest = run_tracker(read_csv(args.input_dir / args.input_file), as_of, load_rules(), out_dir)
-    print(json.dumps(gfp.jsonable({"status": STATUS, "ca_verified": False, "as_of": args.as_of, "output": str(out_dir),
-                                   "counts": digest["counts"], "alerts": digest["alerts"]}), indent=2))
+    guard = load_guard_payload(args.guard_proposal) if args.guard_proposal else None
+    digest = run_tracker(read_csv(args.input_dir / args.input_file), as_of, load_rules(), out_dir, guard_payload=guard)
+    summary = {"status": STATUS, "ca_verified": False, "as_of": args.as_of, "output": str(out_dir),
+               "counts": digest["counts"], "alerts": digest["alerts"]}
+    if guard is not None:
+        summary["guard_disagreements"] = digest["guard_disagreements"]
+    print(json.dumps(gfp.jsonable(summary), indent=2))
     return 0
 
 
