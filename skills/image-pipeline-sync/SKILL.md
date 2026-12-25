@@ -1,6 +1,6 @@
 ---
 name: image-pipeline-sync
-description: Use when new or changed product photos need marketplace and webshop renditions. Validates raw SKU images, renders 1600 px marketplace, 1200 px gallery and 800 px WebP thumbnails, stages a PENDING packet for promoter review, and only after APPROVED builds ERPNext Website Item and marketplace image payloads. Dry-run only.
+description: Use when new or changed product photos need marketplace and webshop renditions. Validates raw SKU images, renders channel mains (Amazon 2000 px, Flipkart 1500 px, Meesho 1080 px), 1200 px gallery and 800 px WebP webshop thumbnails, stages a PENDING packet for promoter review, and only after APPROVED builds ERPNext Website Item and marketplace image payloads. Dry-run only.
 ---
 
 # Image Pipeline Sync (MinIO to ERPNext and marketplace feeds)
@@ -38,18 +38,22 @@ Raw images are read from one folder per SKU:
   higher. A grey backdrop, for example, gets `MAIN_BACKGROUND_NOT_WHITE_REVIEW`.
 - Renditions are padded on pure `#FFFFFF`, so the marketplace background is white even when the source is not.
 
-## Renditions (owner request, 2026-12-25)
+## Renditions
 
-| Role | File | Size | Format | Limit |
-|---|---|---|---|---|
-| Marketplace main | `main_marketplace.jpg` | 1600 x 1600 | JPEG, sRGB | under 2 MB |
-| Gallery | `gallery_hi_res_NN.jpg` | 1200 x 1200 | JPEG, sRGB | none |
-| Webshop thumbnail | `webshop_thumb.webp` | 800 x 800 | WebP | none |
+Channel mains use the confirmed specs in `scripts/media_pipeline.py`, imported directly so there is one source of truth.
 
-**Open decision (must be made before any live feed):** these sizes are the owner's request and are NOT verified against
-marketplace documentation. They differ from the confirmed specs in `scripts/media_pipeline.py`: Amazon 2000 px, Flipkart
-1500 px (confirmed 2026-12-18), Meesho 1080 px. The 1600 px main image is above the confirmed Flipkart size. The owner
-chooses one spec set, and the other pipeline is updated to match. Until then, treat the renditions here as draft.
+| Role | File | Size | Format | Limit | Basis |
+|---|---|---|---|---|---|
+| Amazon main | `amazon_main.jpg` | 2000 x 2000 | JPEG, sRGB | under 5 MB | media_pipeline.py |
+| Flipkart main | `flipkart_1.jpg` | 1500 x 1500 | JPEG, sRGB | under 5 MB | media_pipeline.py, confirmed 2026-12-18 |
+| Meesho main | `meesho_1.jpg` | 1080 x 1080 | JPEG, sRGB | under 1 MB | media_pipeline.py |
+| Webshop thumbnail | `webshop_thumb.webp` | 800 x 800 | WebP | none | owner request 2026-12-25, unverified |
+| Gallery | `gallery_hi_res_NN.jpg` | 1200 x 1200 | JPEG, sRGB | none | owner request 2026-12-25, unverified |
+
+All channel mains are padded on pure `#FFFFFF`. When a source is smaller than the target, the rendition is upscaled and
+the packet adds a review flag (for example `amazon_main: upscaled from 1200 px to 2000 px`). Upscaled images can look soft
+on the marketplace, so the promoter decides whether to supply a larger source. The fixture sources are 1200 px, so
+Amazon and Flipkart are upscaled there.
 
 ## Workflow (D8 approval gate)
 
@@ -62,22 +66,25 @@ chooses one spec set, and the other pipeline is updated to match. Until then, tr
 3. **Apply (after approval only):**
    `python3 scripts/image_sync_pipeline.py --apply-approved --packet <packet.json> --base-url https://<public host>/opalcom-approved-media`
    - Only items with `status: APPROVED` are processed. Every other item is listed as skipped with its status.
-   - Each rendition's SHA-256 is checked against the packet. A mismatch refuses that SKU.
+   - Each rendition's SHA-256 is checked against the packet. A mismatch refuses that SKU. A SKU missing any channel
+     main or the webshop thumbnail is refused with the list of missing roles.
    - The base URL must be `https://`. A placeholder (`CHANGE_ME`, `TODO`, `[REPLACE`) or example host refuses the step (exit 2).
    - Output, all PENDING_EXECUTION and not sent:
-     - `data/staging_approvals/erp_website_items_<YYYYMMDD>.json`: ERPNext Website Item payloads (`website_image` and
-       `website_item_images`).
-     - `data/staging_approvals/marketplace_feeds/amazon_images_<YYYYMMDD>.csv`: `main_product_image_locator` and
-       `other_product_image_locator_1` to `_8`.
-     - `data/staging_approvals/marketplace_feeds/flipkart_images_<YYYYMMDD>.csv`: `image_url`.
-     - `data/staging_approvals/marketplace_feeds/meesho_images_<YYYYMMDD>.csv`: `image_urls`, comma-separated.
+     - `data/staging_approvals/erp_website_items_<YYYYMMDD>.json`: ERPNext Website Item payloads (`website_image` is the
+       800 px webshop thumbnail; `website_item_images` is the gallery).
+     - `data/staging_approvals/marketplace_feeds/amazon_images_<YYYYMMDD>.csv`: `main_product_image_locator` (2000 px) and
+       `other_product_image_locator_1` to `_8` (gallery).
+     - `data/staging_approvals/marketplace_feeds/flipkart_images_<YYYYMMDD>.csv`: `image_url` (1500 px).
+     - `data/staging_approvals/marketplace_feeds/meesho_images_<YYYYMMDD>.csv`: `image_urls`, comma-separated, main (1080 px)
+       first, then the gallery.
      - `data/staging_approvals/image_sync_apply_<YYYYMMDD>.json`: the summary with `approved`, `skipped` and `refused`.
 4. **Live push:** `--live` exits 3 in every mode. ERPNext, MinIO and marketplace writes are not built, and they need a
    separate owner decision (CLAUDE.md §2A, AGENTS §12).
 
 ## Unverified items (CA or owner sign-off before reliance)
 
-- Renditions sizes and formats above, and their conflict with the confirmed specs in `media_pipeline.py`.
+- Webshop thumbnail (800 px WebP) and gallery (1200 px) sizes, which come from the owner request and have no confirmed
+  source. The channel mains match `media_pipeline.py`, but that file's Amazon 2000 px spec has no confirmation date.
 - Amazon field names (`main_product_image_locator`, `other_product_image_locator_1` to `_8`), Flipkart `image_url`, and
   the Meesho `image_urls` separator. None is checked against current marketplace feed templates.
 - ERPNext Website Item fields (`website_image`, `website_item_images`). The payload is marked `UNVERIFIED` and is not

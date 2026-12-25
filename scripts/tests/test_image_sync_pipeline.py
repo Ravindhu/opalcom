@@ -58,11 +58,26 @@ class RenditionTests(unittest.TestCase):
     def _open(self, sku, name):
         return Image.open(self.out / ips.RENDITION_DIR_NAME / sku / name)
 
-    def test_main_rendition_is_1600_square_jpeg_rgb_under_2mb(self):
-        r = next(x for x in self.ok["renditions"] if x["role"] == "main_marketplace")
-        with self._open("SKU-OK-01", r["file"]) as im:
-            self.assertEqual((im.size, im.format, im.mode), ((1600, 1600), "JPEG", "RGB"))
-        self.assertLess(r["bytes"], 2 * 1024 * 1024)
+    def test_channel_mains_match_confirmed_media_pipeline_specs(self):
+        expected = {
+            "amazon_main": (ips.SPEC_AMAZON.size, "amazon_main.jpg", 5 * 1024 * 1024),
+            "flipkart_1": (ips.SPEC_FLIPKART.size, "flipkart_1.jpg", 5 * 1024 * 1024),
+            "meesho_1": (ips.SPEC_MEESHO.size, "meesho_1.jpg", 1024 * 1024),
+        }
+        self.assertEqual((ips.SPEC_AMAZON.size, ips.SPEC_FLIPKART.size, ips.SPEC_MEESHO.size), (2000, 1500, 1080))
+        for role, (size, name, cap) in expected.items():
+            r = next(x for x in self.ok["renditions"] if x["role"] == role)
+            self.assertEqual(r["file"], name)
+            with self._open("SKU-OK-01", r["file"]) as im:
+                self.assertEqual((im.size, im.format, im.mode), ((size, size), "JPEG", "RGB"))
+            self.assertLess(r["bytes"], cap)
+
+    def test_upscaled_channel_mains_are_flagged_for_review(self):
+        # The fixture source is 1200 px: Amazon (2000) and Flipkart (1500) are upscaled, Meesho (1080) is downscaled.
+        flags = self.ok["review_flags"]
+        self.assertIn("amazon_main: upscaled from 1200 px to 2000 px", flags)
+        self.assertIn("flipkart_1: upscaled from 1200 px to 1500 px", flags)
+        self.assertFalse(any(f.startswith("meesho_1: upscaled") for f in flags))
 
     def test_webshop_thumb_is_800_webp(self):
         r = next(x for x in self.ok["renditions"] if x["role"] == "webshop_thumb")
@@ -189,9 +204,10 @@ class ApprovalGateTests(unittest.TestCase):
     def test_approved_item_without_main_rendition_is_refused(self):
         packet = approve(self.packet, "SKU-OK-01")
         item = by_sku(packet)["SKU-OK-01"]
-        item["renditions"] = [r for r in item["renditions"] if r["role"] != "main_marketplace"]
+        item["renditions"] = [r for r in item["renditions"] if r["role"] != "flipkart_1"]
         summary = ips.apply_approved(packet, BASE, self.out, AS_OF)
-        self.assertEqual(summary["refused"][0]["reason"], "no main_marketplace rendition")
+        self.assertEqual(summary["refused"][0]["reason"], "missing renditions")
+        self.assertEqual(summary["refused"][0]["missing"], ["flipkart_1"])
 
 
 class PayloadTests(unittest.TestCase):
@@ -209,7 +225,7 @@ class PayloadTests(unittest.TestCase):
         doc = self.erp[0]
         self.assertEqual(doc["doctype"], "Website Item")
         self.assertEqual(doc["item_code"], "SKU-OK-01")
-        self.assertEqual(doc["website_image"], f"{BASE}/SKU-OK-01/main_marketplace.jpg")
+        self.assertEqual(doc["website_image"], f"{BASE}/SKU-OK-01/webshop_thumb.webp")
         self.assertEqual([g["image"] for g in doc["website_item_images"]],
                          [f"{BASE}/SKU-OK-01/gallery_hi_res_01.jpg", f"{BASE}/SKU-OK-01/gallery_hi_res_02.jpg"])
         self.assertEqual(doc["_status"], "PENDING_EXECUTION")
@@ -217,7 +233,7 @@ class PayloadTests(unittest.TestCase):
 
     def test_amazon_feed_maps_main_and_eight_locator_slots(self):
         rows = list(rows_of(self.out / ips.FEEDS_DIR_NAME / "amazon_images_20261225.csv"))
-        self.assertEqual(rows[0]["main_product_image_locator"], f"{BASE}/SKU-OK-01/main_marketplace.jpg")
+        self.assertEqual(rows[0]["main_product_image_locator"], f"{BASE}/SKU-OK-01/amazon_main.jpg")
         self.assertEqual(rows[0]["other_product_image_locator_1"], f"{BASE}/SKU-OK-01/gallery_hi_res_01.jpg")
         self.assertEqual(rows[0]["other_product_image_locator_2"], f"{BASE}/SKU-OK-01/gallery_hi_res_02.jpg")
         self.assertEqual(rows[0]["other_product_image_locator_3"], "")
@@ -226,9 +242,9 @@ class PayloadTests(unittest.TestCase):
     def test_flipkart_and_meesho_feed_mapping(self):
         fk = list(rows_of(self.out / ips.FEEDS_DIR_NAME / "flipkart_images_20261225.csv"))
         mesho = list(rows_of(self.out / ips.FEEDS_DIR_NAME / "meesho_images_20261225.csv"))
-        self.assertEqual(fk[0]["image_url"], f"{BASE}/SKU-OK-01/main_marketplace.jpg")
+        self.assertEqual(fk[0]["image_url"], f"{BASE}/SKU-OK-01/flipkart_1.jpg")
         self.assertEqual(mesho[0]["image_urls"].split(","),
-                         [f"{BASE}/SKU-OK-01/main_marketplace.jpg", f"{BASE}/SKU-OK-01/gallery_hi_res_01.jpg",
+                         [f"{BASE}/SKU-OK-01/meesho_1.jpg", f"{BASE}/SKU-OK-01/gallery_hi_res_01.jpg",
                           f"{BASE}/SKU-OK-01/gallery_hi_res_02.jpg"])
 
     def test_summary_carries_pending_execution_and_unverified_warnings(self):

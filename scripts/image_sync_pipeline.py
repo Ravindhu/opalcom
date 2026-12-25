@@ -39,7 +39,9 @@ from PIL import Image
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from common import DEFAULT_STAGING_DIR, REPO_ROOT, now_ist  # noqa: E402
-from media_pipeline import MediaError, Spec, encode, fit_on_white, to_srgb, validate_sku  # noqa: E402
+from media_pipeline import (  # noqa: E402
+    SPEC_AMAZON, SPEC_FLIPKART, SPEC_MEESHO, MediaError, Spec, encode, fit_on_white, to_srgb, validate_sku,
+)
 from gst_filing_prep import write_json  # noqa: E402
 
 EXIT_REFUSED = 3
@@ -61,16 +63,16 @@ STAGING_ROOT = DEFAULT_STAGING_DIR
 RENDITION_DIR_NAME = "image_sync_renditions"
 FEEDS_DIR_NAME = "marketplace_feeds"
 
-# Specs from the owner's request of 2026-12-25. They are NOT verified against marketplace documentation, and they differ
-# from the confirmed specs in media_pipeline.py (Amazon 2000 px, Flipkart 1500 px). The owner must choose one set before
-# any feed is submitted. Flagged in the packet warnings.
-SPEC_MAIN = Spec("main_marketplace", 1600, "JPEG", 2 * 1024 * 1024)
+# Channel mains reuse the confirmed specs in media_pipeline.py (single source of truth):
+#   Amazon 2000 px, Flipkart 1500 px (confirmed 2026-12-18), Meesho 1080 px.
+# The webshop thumbnail (800 px WebP) and gallery (1200 px JPEG) come from the 2026-12-25 owner request and are NOT
+# verified against marketplace or ERPNext documentation.
 SPEC_GALLERY = Spec("gallery_hi_res", 1200, "JPEG", None)
 SPEC_THUMB = Spec("webshop_thumb", 800, "WEBP", None)
 SPEC_WARNING = (
-    "Rendition sizes (1600 px main, 1200 px gallery, 800 px WebP thumb) are the owner's request, NOT verified against "
-    "marketplace documentation. They differ from media_pipeline.py confirmed specs (Amazon 2000 px, Flipkart 1500 px). "
-    "The owner must choose one set before any live feed."
+    "Channel mains use media_pipeline.py confirmed specs (Amazon 2000 px, Flipkart 1500 px, Meesho 1080 px). "
+    "The 800 px WebP webshop thumbnail and 1200 px gallery are the owner's request, NOT verified against marketplace "
+    "or ERPNext documentation. Marketplace image field names are UNVERIFIED."
 )
 PLACEHOLDER_MARKERS = ("CHANGE_ME", "TODO", "[REPLACE")
 
@@ -163,7 +165,12 @@ def process_sku(sku: str, input_dir: Path, rendition_root: Path) -> dict:
     item["review_flags"] += [f"{main.name}: {f}" for f in main_q["review_flags"]]
 
     sku_dir = rendition_root / sku
-    item["renditions"].append(render(main, SPEC_MAIN, sku_dir / "main_marketplace.jpg"))
+    short_side = min(main_q["width"], main_q["height"])
+    for spec, name in ((SPEC_AMAZON, "amazon_main.jpg"), (SPEC_FLIPKART, "flipkart_1.jpg"), (SPEC_MEESHO, "meesho_1.jpg")):
+        rend = render(main, spec, sku_dir / name)
+        item["renditions"].append(rend)
+        if rend["upscaled"]:
+            item["review_flags"].append(f"{spec.key}: upscaled from {short_side} px to {spec.size} px")
     item["renditions"].append(render(main, SPEC_THUMB, sku_dir / "webshop_thumb.webp"))
     for index, source in enumerate(find_gallery(folder), start=1):
         q = assess(source)
@@ -171,7 +178,10 @@ def process_sku(sku: str, input_dir: Path, rendition_root: Path) -> dict:
             item["rejected"].append({"file": source.name, "reasons": q["hard_fail"]})
             continue
         item["review_flags"] += [f"{source.name}: {f}" for f in q["review_flags"]]
-        item["renditions"].append(render(source, SPEC_GALLERY, sku_dir / f"gallery_hi_res_{index:02d}.jpg"))
+        rend = render(source, SPEC_GALLERY, sku_dir / f"gallery_hi_res_{index:02d}.jpg")
+        item["renditions"].append(rend)
+        if rend["upscaled"]:
+            item["review_flags"].append(f"{source.name}: upscaled to {SPEC_GALLERY.size} px")
     for rend in item["renditions"]:
         rend["planned_key"] = f"{sku}/{rend['file']}"
     item["minio_upload"] = "NOT_RUN_DRY_RUN"
@@ -201,25 +211,25 @@ def base_url_ok(base_url: str) -> bool:
         and "EXAMPLE" not in upper and "INVALID" not in upper
 
 
-def erp_website_item(sku: str, main_url: str, gallery_urls: list[str]) -> dict:
+def erp_website_item(sku: str, webshop_url: str, gallery_urls: list[str]) -> dict:
     return {
         "doctype": "Website Item",
         "item_code": sku,
-        "website_image": main_url,
+        "website_image": webshop_url,
         "website_item_images": [{"image": u} for u in gallery_urls],
         "_status": "PENDING_EXECUTION",
         "_schema": "UNVERIFIED: ERPNext Website Item field names not checked against a staging site",
     }
 
 
-def marketplace_rows(sku: str, main_url: str, gallery_urls: list[str]) -> dict[str, dict]:
-    amazon = {"sku": sku, "main_product_image_locator": main_url}
+def marketplace_rows(sku: str, amazon_url: str, flipkart_url: str, meesho_url: str, gallery_urls: list[str]) -> dict[str, dict]:
+    amazon = {"sku": sku, "main_product_image_locator": amazon_url}
     for n in range(1, 9):
         amazon[f"other_product_image_locator_{n}"] = gallery_urls[n - 1] if n <= len(gallery_urls) else ""
     return {
         "amazon": amazon,
-        "flipkart": {"sku": sku, "image_url": main_url},
-        "meesho": {"sku": sku, "image_urls": ",".join([main_url, *gallery_urls])},
+        "flipkart": {"sku": sku, "image_url": flipkart_url},
+        "meesho": {"sku": sku, "image_urls": ",".join([meesho_url, *gallery_urls])},
     }
 
 
@@ -236,9 +246,11 @@ def apply_approved(packet: dict, base_url: str, out_root: Path, as_of: date) -> 
             skipped.append({"sku": sku, "reason": f"status is {item.get('status')!r}; only APPROVED is processed"})
             continue
         renditions = item.get("renditions", [])
-        main = next((r for r in renditions if r.get("role") == SPEC_MAIN.key), None)
-        if main is None:
-            refused.append({"sku": sku, "reason": "no main_marketplace rendition"})
+        by_role = {r.get("role"): r for r in renditions}
+        required = [SPEC_AMAZON.key, SPEC_FLIPKART.key, SPEC_MEESHO.key, SPEC_THUMB.key]
+        missing = [role for role in required if role not in by_role]
+        if missing:
+            refused.append({"sku": sku, "reason": "missing renditions", "missing": missing})
             continue
         bad = []
         for rend in renditions:
@@ -248,10 +260,11 @@ def apply_approved(packet: dict, base_url: str, out_root: Path, as_of: date) -> 
         if bad:
             refused.append({"sku": sku, "reason": "rendition missing or SHA-256 mismatch", "files": bad})
             continue
-        main_url = f"{base_url.rstrip('/')}/{sku}/{main['file']}"
-        gallery_urls = [f"{base_url.rstrip('/')}/{sku}/{r['file']}" for r in renditions if r.get("role") == SPEC_GALLERY.key]
-        erp_rows.append(erp_website_item(sku, main_url, gallery_urls))
-        rows = marketplace_rows(sku, main_url, gallery_urls)
+        root = f"{base_url.rstrip('/')}/{sku}"
+        url = {role: f"{root}/{by_role[role]['file']}" for role in required}
+        gallery_urls = [f"{root}/{r['file']}" for r in renditions if r.get("role") == SPEC_GALLERY.key]
+        erp_rows.append(erp_website_item(sku, url[SPEC_THUMB.key], gallery_urls))
+        rows = marketplace_rows(sku, url[SPEC_AMAZON.key], url[SPEC_FLIPKART.key], url[SPEC_MEESHO.key], gallery_urls)
         for channel, row in rows.items():
             feeds[channel].append(row)
         approved.append(sku)
