@@ -294,7 +294,7 @@ class AmazonSpApiTests(Base):
             self.assertIn("AMAZON_SP_REFRESH_TOKEN", out)
             code, out = quiet(amz.run, ["--live"], env=full)
             self.assertEqual(code, 3)
-            self.assertIn("unverified", out)
+            self.assertIn("AMAZON_SP_MARKETPLACE_ID", out)  # marketplace id is now required for live
 
 
 class HolidayModeTests(Base):

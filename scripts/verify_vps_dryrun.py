@@ -819,6 +819,51 @@ def check_crossrun_channel_dedupe() -> None:
                                  f"proposals {proposals}; {(err1 or err2).strip()[:160]}")
 
 
+def check_live_transports() -> None:
+    """Gated live transports: every live path refuses without its gate (exit 3); dry-runs stage PENDING into a temp
+    folder only. Amazon, Razorpay and Shiprocket. No network call is made by this check."""
+    import tempfile
+
+    with tempfile.TemporaryDirectory() as tmp:
+        tmp = Path(tmp)
+        staging = tmp / "staging"
+        staging.mkdir()
+
+        code, out, err = run_cmd_no_live([str(SCRIPTS / "sync_amazon_spapi.py"), "--live", "--staging-dir", str(staging)])
+        record("PASS" if code == 3 else "FAIL", "Amazon SP-API live fetch refused without OPALCOM_LIVE_ENABLED and credentials (exit 3)",
+               "" if code == 3 else f"exit {code}; {(err or out).strip()[:160]}")
+
+        code, out, err = run_cmd_no_live([str(SCRIPTS / "razorpay_webhook_receiver.py"), "--serve-live"])
+        record("PASS" if code == 3 else "FAIL", "Razorpay --serve-live refused without the gate (no socket bound, exit 3)",
+               "" if code == 3 else f"exit {code}; {(err or out).strip()[:160]}")
+        code, out, err = run_cmd([str(SCRIPTS / "razorpay_webhook_receiver.py"), "--staging-dir", str(staging)])
+        doc = parse_json(out) or {}
+        statuses = [r.get("status") for r in doc.get("results", [])]
+        ok = code == 0 and statuses == ["PENDING", "PENDING", "IGNORED", "REJECTED"] and doc.get("rejected") == 1
+        record("PASS" if ok else "FAIL", "Razorpay webhook fixture dry-run: valid HMAC staged PENDING, tampered rejected (401)",
+               "" if ok else f"exit {code}; statuses {statuses}")
+
+        code, out, err = run_cmd_no_live([str(SCRIPTS / "shiprocket_awb_sync.py"), "--live", "--staging-dir", str(staging),
+                                          "--state", str(tmp / "state.json")])
+        record("PASS" if code == 3 else "FAIL", "Shiprocket AWB tracking live refused without the gate (exit 3)",
+               "" if code == 3 else f"exit {code}; {(err or out).strip()[:160]}")
+        code, out, err = run_cmd([str(SCRIPTS / "shiprocket_awb_sync.py"), "--staging-dir", str(staging),
+                                  "--state", str(tmp / "state.json")])
+        doc = parse_json(out) or {}
+        ok = code == 0 and doc.get("ndr_events") == 1 and doc.get("rto_events") == 1 and not (tmp / "state.json").exists()
+        record("PASS" if ok else "FAIL", "Shiprocket AWB fixture dry-run: NDR and RTO staged PENDING, no state written",
+               "" if ok else f"exit {code}; {(err or out).strip()[:160]}")
+
+        pending = [p for p in staging.glob("*.json")]
+        bad = []
+        for p in pending:
+            rec = parse_json(p.read_text(encoding="utf-8")) or {}
+            if rec.get("status") != "PENDING":
+                bad.append(p.name)
+        record("PASS" if pending and not bad else "FAIL", "every live-transport proposal is PENDING (D8)",
+               "" if not bad else f"not PENDING: {bad}")
+
+
 def check_final_gap_closure() -> None:
     """Final gap closure: digest acknowledgement staging and live refusal, the CA review pack (bundles, refuses a
     ca_verified true source), the Amazon SP-API adapter (idempotent dry-run, live refused), and holiday-mode payloads
@@ -1344,6 +1389,7 @@ def main(argv: list[str] | None = None) -> int:
     check_owner_decisions_and_safe_pause()
     check_final_gap_closure()
     check_crossrun_channel_dedupe()
+    check_live_transports()
     check_inspect_fixtures()
     pending = check_dry_runs()
     pending += check_full_cycle()

@@ -1,0 +1,22 @@
+{
+  "note": "FAKE fixture. Signed with a fixture-only secret, not a real webhook secret.",
+  "deliveries": [
+    {
+      "body": "{\"event\":\"payment.captured\",\"payload\":{\"payment\":{\"entity\":{\"id\":\"pay_FAKEW0001\",\"settlement_id\":\"setl_FAKEW0001\",\"amount\":149900,\"fee\":2998,\"tax\":540,\"amount_refunded\":0,\"method\":\"upi\",\"created_at\":1796289600}}}}",
+      "signature": "84bf518001bd99dcbf77f75a43ecfdad9743f2272bf96dff95435ffa481cf4dd"
+    },
+    {
+      "body": "{\"event\":\"settlement.processed\",\"payload\":{\"settlement\":{\"entity\":{\"id\":\"setl_FAKEW0001\",\"amount\":147362,\"utr\":\"FAKEUTR-W0000001\",\"created_at\":1796390400}}}}",
+      "signature": "2eec7b4127cad6d4cabdc299083c5ad3d10043ef60fba9450d929c30cad7a44c"
+    },
+    {
+      "body": "{\"event\":\"order.paid\",\"payload\":{\"order\":{\"entity\":{\"id\":\"order_FAKEW0001\",\"amount\":149900}}}}",
+      "signature": "cf4d8c268510b5e85c6ee558c414efad92cb4d2c422b474eab75ed7d9e8a00a0"
+    },
+    {
+      "body": "{\"event\":\"payment.captured\",\"payload\":{\"payment\":{\"entity\":{\"id\":\"pay_FAKEW0001\",\"settlement_id\":\"setl_FAKEW0001\",\"amount\":149900,\"fee\":2998,\"tax\":540,\"amount_refunded\":0,\"method\":\"upi\",\"created_at\":1796289600}}}}",
+      "signature": "0000000000000000000000000000000000000000000000000000000000000000",
+      "note": "tampered signature, must be rejected"
+    }
+  ]
+}

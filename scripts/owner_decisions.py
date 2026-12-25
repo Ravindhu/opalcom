@@ -56,7 +56,35 @@ def validate(config: dict) -> list[str]:
     d10 = decisions.get("D10", {})
     if sorted(d10.get("trigger_names", [])) != sorted(TRIGGERS):
         problems.append("D10: trigger_names do not match scripts/safe_pause.py")
+    problems.extend(validate_confirmations(config))
     return problems
+
+
+def validate_confirmations(config: dict) -> list[str]:
+    """Promoter policy confirmations must be CONFIRMED and must match the constants the code actually uses."""
+    problems: list[str] = []
+    conf = config.get("confirmations", {})
+    d10 = conf.get("D10_48h_digest_trigger", {})
+    if d10.get("status") != "CONFIRMED" or d10.get("value") is not True:
+        problems.append("D10_48h_digest_trigger: not CONFIRMED as true")
+    if "DIGEST_UNACK_48H" not in TRIGGERS:
+        problems.append("D10_48h_digest_trigger: DIGEST_UNACK_48H is not a safe_pause trigger")
+    utr = conf.get("utr_tolerance_policy", {})
+    if utr.get("status") != "CONFIRMED":
+        problems.append("utr_tolerance_policy: not CONFIRMED")
+    gateway_live, razorpay_live = _tolerance_constants()
+    if str(utr.get("marketplace_gateway_inr")) != gateway_live:
+        problems.append(f"utr_tolerance_policy: marketplace_gateway_inr does not match reconcile_settlements.TOL ({gateway_live})")
+    if str(utr.get("razorpay_inr")) != razorpay_live:
+        problems.append(f"utr_tolerance_policy: razorpay_inr does not match cash_returns_rules.json ({razorpay_live})")
+    return problems
+
+
+def _tolerance_constants() -> tuple[str, str]:
+    """The tolerances the code actually uses: the gateway constant and the Razorpay rules file value."""
+    from reconcile_settlements import TOL as gateway
+    rules = json.loads((REPO_ROOT / "scripts" / "config" / "cash_returns_rules.json").read_text(encoding="utf-8"))
+    return str(gateway), str(rules["razorpay"]["penny_tolerance_inr"])
 
 
 def d7_missing(env: dict, config: dict | None = None) -> list[str]:

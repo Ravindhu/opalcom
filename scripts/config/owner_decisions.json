@@ -35,7 +35,12 @@
         "COMPANY_LUT_ARN",
         "COMPANY_AD_CODE"
       ],
-      "placeholder_prefixes": ["[REPLACE_", "TODO_", "CHANGE_ME", "your_"]
+      "placeholder_prefixes": [
+        "[REPLACE_",
+        "TODO_",
+        "CHANGE_ME",
+        "your_"
+      ]
     },
     "D10": {
       "title": "Safe Pause Mode",
@@ -50,6 +55,25 @@
       ],
       "note": "DIGEST_UNACK_48H is the 48-hour digest rule from CLAUDE.md §2C. It is kept as a fourth trigger because the rule is a hard guardrail, and it is not in the owner's three-trigger wording. The promoter should confirm it.",
       "resume": "python3 scripts/safe_pause.py --resume --actor-id <id> --reason \"<text>\""
+    }
+  },
+  "confirmations": {
+    "_note": "Policy confirmations by the promoter (2026-12-25). Values are policy, not identifiers. Checked by owner_decisions.py --validate against the live constants.",
+    "D10_48h_digest_trigger": {
+      "status": "CONFIRMED",
+      "value": true,
+      "source": "CLAUDE.md §2C",
+      "meaning": "Failure to acknowledge the 8 AM digest for 48 consecutive hours automatically enters Safe Pause (DIGEST_UNACK_48H).",
+      "confirmed_by": "promoter",
+      "confirmed_on": "2026-12-25"
+    },
+    "utr_tolerance_policy": {
+      "status": "CONFIRMED",
+      "marketplace_gateway_inr": "1.00",
+      "razorpay_inr": "0.50",
+      "meaning": "Split tolerances stay parameterised. Marketplace gateway uses the documented ₹1.00 rule; Razorpay uses ₹0.50 (cash_returns_rules.json).",
+      "confirmed_by": "promoter",
+      "confirmed_on": "2026-12-25"
     }
   }
 }

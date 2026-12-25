@@ -35,3 +35,7 @@ data/telegram_approval_state.json.lock
 # Safe Pause Mode state and lock (scripts/safe_pause.py, D10): runtime only, never committed
 data/safe_pause_state.json
 data/safe_pause_state.json.lock
+
+# Shiprocket AWB tracking state and lock (scripts/shiprocket_awb_sync.py): runtime only, never committed
+data/shiprocket_awb_state.json
+data/shiprocket_awb_state.json.lock

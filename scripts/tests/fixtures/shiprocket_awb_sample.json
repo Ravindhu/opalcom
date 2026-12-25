@@ -1,0 +1,91 @@
+{
+  "note": "FAKE fixture: shipments and tracking responses use fake AWBs and order IDs only.",
+  "active": [
+    {
+      "awb": "FAKEAWB000001",
+      "order_id": "SO-FAKE-0001",
+      "channel": "WEBSHOP"
+    },
+    {
+      "awb": "FAKEAWB000002",
+      "order_id": "SO-FAKE-0002",
+      "channel": "WEBSHOP"
+    },
+    {
+      "awb": "FAKEAWB000003",
+      "order_id": "SO-FAKE-0003",
+      "channel": "WEBSHOP"
+    },
+    {
+      "awb": "FAKEAWB000004",
+      "order_id": "SO-FAKE-0004",
+      "channel": "WEBSHOP"
+    }
+  ],
+  "responses": {
+    "FAKEAWB000001": {
+      "tracking_data": {
+        "track_status": 1,
+        "shipment_track": [
+          {
+            "awb_code": "x",
+            "current_status": "Delivered"
+          }
+        ],
+        "shipment_track_activities": [
+          {
+            "activity": "FAKE activity text"
+          }
+        ]
+      }
+    },
+    "FAKEAWB000002": {
+      "tracking_data": {
+        "track_status": 1,
+        "shipment_track": [
+          {
+            "awb_code": "x",
+            "current_status": "Undelivered - Customer not available"
+          }
+        ],
+        "shipment_track_activities": [
+          {
+            "activity": "FAKE activity text"
+          }
+        ]
+      }
+    },
+    "FAKEAWB000003": {
+      "tracking_data": {
+        "track_status": 1,
+        "shipment_track": [
+          {
+            "awb_code": "x",
+            "current_status": "RTO Initiated"
+          }
+        ],
+        "shipment_track_activities": [
+          {
+            "activity": "FAKE activity text"
+          }
+        ]
+      }
+    },
+    "FAKEAWB000004": {
+      "tracking_data": {
+        "track_status": 1,
+        "shipment_track": [
+          {
+            "awb_code": "x",
+            "current_status": "In Transit"
+          }
+        ],
+        "shipment_track_activities": [
+          {
+            "activity": "FAKE activity text"
+          }
+        ]
+      }
+    }
+  }
+}

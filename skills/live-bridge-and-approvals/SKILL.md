@@ -85,12 +85,33 @@ Refused (exit 3, nothing written): any source that claims `ca_verified: true`, a
 Dry-run only. Input is an SP-API Orders payload (fixture or a saved response). It normalises FBA (`AFN`) and merchant-fulfilled (`MFN`, including Easy Ship) lines through the shared ingest, stages a PENDING `ORDER_IMPORT`, and skips Canceled orders.
 
 - **Idempotent across runs:** for every channel (`amazon`, `meesho`, `flipkart`, `webstore`), a line already in a PENDING or APPROVED `ORDER_IMPORT` for that channel is skipped, keyed on `channel_order_id` and `sku` via `channel_ingest.staged_keys()`. A REJECTED proposal does not block re-ingest. Within one file, duplicates are skipped by `channel_ingest`. Re-uploading the same export returns `NOTHING_NEW` and writes no proposal.
-- **`--live` exits 3** unless `OPALCOM_LIVE_ENABLED=1`, `AMAZON_SP_REFRESH_TOKEN`, `AMAZON_SP_CLIENT_ID` and `AMAZON_SP_CLIENT_SECRET` are present and not placeholders. Even then it is refused, because the field mapping is unverified and no live fetch client exists in this build (O3).
+- **`--live` (read-only fetch)** needs `OPALCOM_LIVE_ENABLED=1` and `AMAZON_SP_REFRESH_TOKEN`, `AMAZON_SP_CLIENT_ID`, `AMAZON_SP_CLIENT_SECRET` and `AMAZON_SP_MARKETPLACE_ID`, none a placeholder. Otherwise it exits 3 before any network call. When allowed, it does the LWA token exchange (one POST), pages through `GET /orders/v0/orders` with `NextToken`, and calls `GET /orders/v0/orders/{id}/orderItems` once per order. The India marketplace is on the EU endpoint. Results are staged as PENDING `ORDER_IMPORT` with `source: live`. Nothing is written to Amazon. Tokens and response bodies are never printed.
+- The field mapping is still provisional (`verified: false`). The proposal carries `mapping_verified`, and the summary warns. Check one live sandbox response before relying on the mapping (O3).
 
 ## 7. Holiday-mode payloads for Safe Pause (`scripts/marketplace_holiday_mode.py`, PRD FR-20)
 
 - While Safe Pause is stored, one `HOLIDAY_MODE_SET` payload per channel (amazon, flipkart, meesho, webshop) is staged as PENDING. Each payload says `api_status: NOT_CALLED`. The paused run engine stages these automatically.
 - `--live` and `--apply-approved` always exit 3. Live channel handling-time changes need verified credentials and API schemas (O3, O4). Nothing is sent to a marketplace.
+
+## 8. Razorpay webhook receiver (`scripts/razorpay_webhook_receiver.py`, O8)
+
+- **Signature:** `X-Razorpay-Signature` must equal the HMAC-SHA256 hex of the raw body with the webhook secret. Comparison is constant-time. A bad or missing signature returns 401 and stages nothing.
+- **Events:** `payment.captured` becomes a payment row and `settlement.processed` becomes a settlement row. Both use the exact headers of the reconciler inputs (`razorpay_payments_<period>.csv`, `razorpay_settlements_<period>.csv`). `order.paid` and other events return `IGNORED`. Contact and email fields are never copied.
+- **Staging:** each accepted delivery becomes one PENDING `RAZORPAY_EVENT_IMPORT`. Payments and settlements already in a PENDING or APPROVED proposal are skipped, so Razorpay redeliveries return `NOTHING_NEW`.
+- **Dry-run (default):** verifies the fixture `scripts/tests/fixtures/recon/razorpay_webhooks_sample.json`, which is signed with a fixture-only secret. The real `RAZORPAY_WEBHOOK_SECRET` is never used in dry-run.
+- **`--serve-live`** binds `127.0.0.1:8787` only when `OPALCOM_LIVE_ENABLED=1` and `RAZORPAY_WEBHOOK_SECRET` is set and not a placeholder. Otherwise it exits 3 before binding. TLS is terminated by the VPS reverse proxy (O8). `--live` is always refused.
+
+## 9. Shiprocket AWB tracking (`scripts/shiprocket_awb_sync.py`, O6)
+
+- **Read-only.** The only calls are `POST /v1/external/auth/login` and `GET /v1/external/courier/track/awb/<awb>`. No order, booking or cancel endpoint is ever called.
+- **Events:** an event fires only on a transition into NDR or RTO, compared with the stored state. NDR becomes a PENDING `NDR_FOLLOWUP` shaped like `whatsapp_support_engine.py` events. The engine needs the customer phone, which must be resolved from ERP at approval time and is never stored here. RTO becomes a PENDING `RTO_TRACKING` that triggers `rto_claims_prep.py`. The warehouse scan log is still what grades the return, so the return station writes that row on receipt.
+- **Status mapping** (`classify`) is UNVERIFIED against a live account. Treat the first live run as a supervised check.
+- **Dry-run (default)** reads fixture responses and writes no state. **`--live`** needs `OPALCOM_LIVE_ENABLED=1`, `SHIPROCKET_EMAIL` and `SHIPROCKET_PASSWORD` (not placeholders). A login failure stages nothing and leaves the state file unchanged. Per-AWB errors are counted by class only. The state file `data/shiprocket_awb_state.json` is git-ignored.
+
+## Tests and verification (transports)
+
+- `scripts/tests/test_live_transports.py` (21 tests): Amazon gates, token failure, pagination and read-only GETs; Razorpay HMAC valid, tampered and wrong-secret cases, redelivery, column headers against the reconciler CSVs; Shiprocket classification, gates, read-only calls and transitions; owner confirmations.
+- `scripts/verify_vps_dryrun.py` runs `check_live_transports()`: each live path refuses without its gate, and each dry-run stages PENDING with the expected result.
 
 ## Tests and verification
 
