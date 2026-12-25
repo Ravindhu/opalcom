@@ -788,6 +788,67 @@ def check_owner_decisions_and_safe_pause() -> None:
         record("PASS" if ok else "FAIL", "Safe Pause: status is clear after resume (exit 0)")
 
 
+def check_final_gap_closure() -> None:
+    """Final gap closure: digest acknowledgement staging and live refusal, the CA review pack (bundles, refuses a
+    ca_verified true source), the Amazon SP-API adapter (idempotent dry-run, live refused), and holiday-mode payloads
+    (staged only while paused, live and approved-apply refused). Temporary folders only."""
+    import tempfile
+
+    with tempfile.TemporaryDirectory() as tmp:
+        tmp = Path(tmp)
+        staging = tmp / "staging"
+        staging.mkdir()
+        digest_file = tmp / "digest.json"
+        digest_file.write_text(json.dumps({"digest_id": "digest-20261225", "lines": ["Verifier digest line"]}), encoding="utf-8")
+        code, out_txt, err = run_cmd([str(SCRIPTS / "telegram_approval_bot.py"), "--stage-digest", "--digest-file",
+                                      str(digest_file), "--staging-dir", str(staging)])
+        doc = parse_json(out_txt) or {}
+        ok = code == 0 and doc.get("mode") == "dry-run" and "ack:" in json.dumps(doc.get("rendered", {}))
+        record("PASS" if ok else "FAIL", "digest acknowledgement: digest staged with an Acknowledge button (dry-run)",
+               "" if ok else f"exit {code}; {(err or out_txt).strip()[:200]}")
+        code, out_txt, err = run_cmd_no_live([str(SCRIPTS / "telegram_approval_bot.py"), "--send-digest", "--live",
+                                              "--digest-file", str(digest_file), "--staging-dir", str(staging)])
+        record("PASS" if code == 3 else "FAIL", "digest send is refused without --live and the env gate (exit 3)")
+
+        sources = tmp / "src"
+        for key in ("gst", "tds", "msme", "recon"):
+            (sources / key).mkdir(parents=True)
+        (sources / "gst" / "gstr1_summary_202611.json").write_text(json.dumps({"ca_verified": False}), encoding="utf-8")
+        (sources / "tds" / "challan_totals_202611.json").write_text(json.dumps({"ca_verified": False}), encoding="utf-8")
+        out_root = tmp / "packs"
+        out_root.mkdir()
+        argv = ["--period", "2026-11", "--gst-dir", str(sources / "gst"), "--tds-dir", str(sources / "tds"),
+                "--msme-dir", str(sources / "msme"), "--recon-dir", str(sources / "recon"), "--out-root", str(out_root)]
+        code, out_txt, err = run_cmd([str(SCRIPTS / "ca_review_pack.py"), *argv])
+        doc = parse_json(out_txt) or {}
+        manifest = out_root / "ca_review_pack_202611" / "manifest.json"
+        ok = code == 0 and doc.get("ca_verified") is False and manifest.exists()
+        record("PASS" if ok else "FAIL", "CA review pack: bundled with manifest, ca_verified false (D9)",
+               "" if ok else f"exit {code}; {(err or out_txt).strip()[:200]}")
+        (sources / "gst" / "gstr1_summary_202611.json").write_text(json.dumps({"ca_verified": True}), encoding="utf-8")
+        code, out_txt, err = run_cmd([str(SCRIPTS / "ca_review_pack.py"), *argv])
+        record("PASS" if code == 3 else "FAIL", "CA review pack refuses a source that claims ca_verified true (exit 3)")
+
+        amazon_staging = tmp / "amazon"
+        amazon_staging.mkdir()
+        code, out_txt, err = run_cmd([str(SCRIPTS / "sync_amazon_spapi.py"), "--input",
+                                      str(REPO_ROOT / "scripts" / "tests" / "fixtures" / "amazon_spapi" / "orders_sample.json"),
+                                      "--staging-dir", str(amazon_staging)])
+        doc = parse_json(out_txt) or {}
+        ok = code == 0 and doc.get("status") == "PENDING" and doc.get("duplicates_skipped") == 1
+        record("PASS" if ok else "FAIL", "Amazon SP-API ingest: fixture staged PENDING, duplicates skipped (dry-run)",
+               "" if ok else f"exit {code}; {(err or out_txt).strip()[:200]}")
+        code, out_txt, err = run_cmd_no_live([str(SCRIPTS / "sync_amazon_spapi.py"), "--live", "--staging-dir", str(amazon_staging)])
+        record("PASS" if code == 3 else "FAIL", "Amazon SP-API --live is refused without the env gate and credentials (exit 3)")
+
+        code, out_txt, err = run_cmd([str(SCRIPTS / "marketplace_holiday_mode.py"), "--staging-dir", str(staging)])
+        record("PASS" if code == 0 else "FAIL", "holiday mode dry-run: nothing staged while not paused (exit 0)")
+        code, out_txt, err = run_cmd([str(SCRIPTS / "marketplace_holiday_mode.py"), "--live"])
+        record("PASS" if code == 3 else "FAIL", "holiday mode --live is refused (exit 3)")
+        code, out_txt, err = run_cmd([str(SCRIPTS / "marketplace_holiday_mode.py"), "--apply-approved", str(staging / "x.json")])
+        record("PASS" if code == 3 else "FAIL", "holiday mode --apply-approved is refused (exit 3)")
+
+
 def check_deploy_executor_units() -> None:
     """Executor unit files exist, run --live, use a 15-minute interval, and install.sh ships them disabled."""
     svc = REPO_ROOT / "deploy" / "opalcom-executor.service"
@@ -1250,6 +1311,7 @@ def main(argv: list[str] | None = None) -> int:
     check_implementation_gaps()
     check_live_bridge_tools()
     check_owner_decisions_and_safe_pause()
+    check_final_gap_closure()
     check_inspect_fixtures()
     pending = check_dry_runs()
     pending += check_full_cycle()

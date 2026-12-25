@@ -1,6 +1,6 @@
 # Implementation Plan: Gaps, Fixes and Owner Actions
 
-Status: working plan. Baseline at HEAD `535141a` (2026-12-25): 730 unit tests passing, verifier 146 checks (145 pass, 1 warning for the missing `.env`, 0 fail).
+Status: working plan. This round builds on `e25319f` (2026-12-25): 842 unit tests passing, verifier 174 checks (173 pass, 1 warning for the missing `.env`, 0 fail).
 
 This plan scopes work to the six MVP modules in `PRD.md` §3.1 and the foundation. Post-MVP items in `PRD.md` §3.2 stay out of scope until the owner moves them in (D1). Every item is dry-run and PENDING under D8. Tax outputs stay `ca_verified: false` under D9.
 
@@ -11,7 +11,7 @@ This plan scopes work to the six MVP modules in `PRD.md` §3.1 and the foundatio
 | M1 | Meesho CSV ingest | Built | `sync_meesho_csv.py` | none |
 | M1 | Flipkart XLSX/CSV ingest (D4) | Built | `sync_flipkart_csv.py` | none |
 | M1 | Own webstore order ingest | Built (provisional) | `sync_webstore_csv.py`, mapping `verified: false` | Needs a real webstore export to verify columns |
-| M1 | Amazon SP-API order ingest | **Missing** | none | Owner action O3 (credentials). Not built without owner sign-off (AGENTS §12) |
+| M1 | Amazon SP-API order ingest | Built (dry-run, provisional mapping) | `sync_amazon_spapi.py`, cross-run idempotent | Live fetch not built; needs O3 credentials and a verified mapping |
 | M1 | Idempotent on channel order ID (FR-07) | Built | `channel_ingest.py` (duplicates skipped, conflicts held) | none |
 | M1 | Book to state GSTIN branch | Partial | `gst_filing_prep.py`, branch map in profile | Depends on ERP field verification (O5) |
 | M2 | Batch by courier cutoff, BOM deduction | Built | `wave_picker.py` (BOM from fixture; ERP Bin read not built) | O5 for live Bin read |
@@ -19,7 +19,7 @@ This plan scopes work to the six MVP modules in `PRD.md` §3.1 and the foundatio
 | M2 | AWB generation | Partial | `sync_shiprocket.py` | Check against the live Shiprocket account (O6) |
 | M3 | Multi-GSTIN sales, credit notes, filed-period lock | Built | `gst_filing_prep.py`, `erp_gst_adapter.py` (SCHEMA_VERIFIED=False) | O5 |
 | M3 | TCS §52 and 194-O ledgers | Built | `gst_filing_prep.py` (`build_tcs`) | CA sign-off (D9) |
-| M3 | Bank and gateway UTR matching | Built | `reconcile_settlements.py`, `razorpay_bank_recon.py` | Consolidate (see §4) |
+| M3 | Bank and gateway UTR matching | Built, shared matcher | `utr_match.py` used by `reconcile_settlements.py` and `razorpay_bank_recon.py` | Tolerances differ (₹1.00 gateway, ₹0.50 Razorpay): owner decision (see §4) |
 | M3 | Rate-card drift alert above 1.5% (FR-16) | Built (gated) | `rate_card_drift.py` | Blocked until rate cards are verified (O4) |
 | M4 | 194C/194J challan guard | Built | `tds_msme_guard.py`, `tds_compliance_packet.py` | CA sign-off (D9) |
 | M4 | MSME 43B(h) priority, 40 and 45 day flags | Built | `msme_aging_tracker.py`, `ap-payment-batcher` skill | CA sign-off (D9) |
@@ -29,6 +29,9 @@ This plan scopes work to the six MVP modules in `PRD.md` §3.1 and the foundatio
 | M6 | 8 AM digest with pending items, sales, AI spend | Built | `run_engine.py`, `send_digest.py` | Telegram live send needs owner token (O7) |
 | M6 | AI cost governor, halt at 85% | Built | `ai_cost_governor.py` | none |
 | Foundation | Approval executor, PENDING gate | Built | `execute_approved.py`, `approval_store.py` | none |
+| M3 | Monthly CA review pack | Built | `ca_review_pack.py` (manifest, SHA-256, checklist, D9 refusal) | CA sign-off (D9) |
+| FR-20 | Holiday-mode payloads on Safe Pause | Built (dry-run) | `marketplace_holiday_mode.py` | Live channel calls not built (O3, O4) |
+| FR-07 | Digest acknowledgement resets the 48-hour clock | Built | `telegram_approval_bot.py` (Acknowledge button) | Live send needs O7 |
 | Foundation | ERPNext field names verified | **Not done** | `doc/agent/ERP_GST_FIELD_MAPPINGS.md` | O5 (needs live schema) |
 
 ## 2. Fixes this round
@@ -46,7 +49,8 @@ Not built, by design: COD confirmation firewall, drawing-power statement, return
 ## 4. Bugs and technical debt found
 
 - `doc/agent/README.md` MVP table was stale. Fixed in F5.
-- Two settlement reconcilers: `reconcile_settlements.py` (webstore gateway CSV, paise) and `razorpay_bank_recon.py` (Razorpay split and JEs). They overlap on UTR matching. Consolidate after the Razorpay field keys are verified (O5).
+- UTR matching is shared (`utr_match.py`). The two reconcilers still differ on tolerance: the gateway keeps its documented ₹1.00 rule (tested at the boundary); Razorpay uses ₹0.50. Unifying them changes gateway outcomes at the boundary, so it needs an owner decision. Full merge of the two reconcilers still waits for the Razorpay field keys (O5).
+- Cross-run duplicate protection exists only for Amazon. Meesho and Flipkart imports deduplicate within one file, so re-uploading the same export stages it twice. Extend the Amazon approach to them.
 - Rate cards (`data/rate_cards/*.json`) and the channel mappings are placeholders (`verified: false`). Every marketplace fee output depends on them and must stay gated until the owner loads verified values.
 - `scripts/config/export_rules.json` has `TODO_LUT_ARN` and `TODO_AD_CODE`. Export blockers are intended until the CA enters the real values.
 - Razorpay Settings and Payment Gateway field keys are not verified against a live schema (labels are confirmed; see `skills/erpnext-payments-setup`).
@@ -69,10 +73,10 @@ Not built, by design: COD confirmation firewall, drawing-power statement, return
 1. **[Built, dry-run] Read-only ERP schema probe.** `erpnext_schema_probe.py`, GET only. Live run still needs O5. A script that calls the DocType metadata endpoint and reports field keys against `ERP_GST_FIELD_MAPPINGS.md`. It flags mismatches automatically. It writes nothing. This removes most manual schema checking (O5). Effort: small.
 2. **[Built, gated] Rate-card import from a seller fee-schedule CSV.** `import_rate_cards.py`. Verified only through an APPROVED proposal. The owner drops one file. The script diffs it against the current card, stages the change as PENDING, and marks `verified: true` only after an owner approval record. Effort: medium. Unblocks F3 for real.
 3. **[Built, dry-run] Telegram approval buttons.** `telegram_approval_bot.py` (digest-bound, D9 aware). Live needs O7. `telegram_approver.py` exists. Wiring approve and reject to `decide()` lets the owner clear the queue from a phone. Effort: small. Needs O7.
-4. **CA review pack per period.** One folder per month with the GST, TDS, TCS and Razorpay outputs, a checklist and the D9 flags, so the CA signs one document. Effort: medium.
-5. **Consolidate the settlement reconcilers** into one module with a Razorpay adapter. Removes duplicate UTR logic. Effort: small, after O5.
+4. **[Built, dry-run] CA review pack per period.** `ca_review_pack.py`. Sign-off remains a CA action (D9). One folder per month with the GST, TDS, TCS and Razorpay outputs, a checklist and the D9 flags, so the CA signs one document. Effort: medium.
+5. **[Partly built] Consolidate the settlement reconcilers.** UTR matching is shared (`utr_match.py`). A full merge still needs the Razorpay field keys (O5) and the tolerance decision (§4). Removes duplicate UTR logic. Effort: small, after O5.
 6. **Scheduled dry-run cycle.** `run_engine.py` already runs the daily set. Scheduling it on the VPS is an owner decision (the executor timer ships disabled by policy). Effort: small.
-7. **Amazon SP-API order ingest.** The largest manual-work saving (order exports by hand today). Needs O3. Effort: large.
+7. **[Built, dry-run] Amazon SP-API order ingest.** `sync_amazon_spapi.py`. Live fetch still needs O3 and a verified mapping. The largest manual-work saving (order exports by hand today). Needs O3. Effort: large.
 
 ## 7. Verification
 
@@ -82,6 +86,8 @@ Not built, by design: COD confirmation firewall, drawing-power statement, return
 - Secret scan on every changed file before commit.
 
 ## 8. Fix log
+
+- Final gap closure (on `e25319f`): Telegram digest Acknowledge button resets the 48-hour D10 clock (not a resume). Shared UTR matcher used by both reconcilers. Monthly CA review pack with manifest, SHA-256 and checklist, refusing any ca_verified true source. Amazon SP-API dry-run adapter with cross-run idempotency, live refused (exit 3). Holiday-mode payloads staged on pause, live and apply refused. Test file `test_final_gap_closure.py` (28 tests). Also corrected a pause test from the previous round that assumed nothing was staged while paused.
 
 Filled in as each fix lands.
 

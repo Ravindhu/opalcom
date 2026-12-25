@@ -63,6 +63,35 @@ Decision order for each press:
 
 Approve and reject go through `approval_store.decide()`, which records the timestamp, the actor ID and the transition in the audit log. Hold writes an audit line only. Nothing executes from a button. Execution stays a separate, explicit step.
 
+## 4. Digest acknowledgement (`telegram_approval_bot.py`)
+
+- `--stage-digest --digest-file F` (dry-run) stores the digest in `data/staging_approvals/digests/` and prints its message with an **Acknowledge** button. The button carries the first 16 hex characters of the digest's SHA-256.
+- Tapping Acknowledge records the promoter's timestamped receipt through `safe_pause.acknowledge()`. That resets the 48-hour D10 clock (CLAUDE.md §2C). It does **not** lift a pause; only `safe_pause.py --resume` does.
+- Refused: a tampered digest (`REFUSED_TAMPERED`), an unknown digest, or a sender outside the allowlist. Digest files are kept out of the approval queue.
+- `--send-digest --live` sends the digest. It needs `OPALCOM_LIVE_ENABLED=1` and the Telegram credentials, or it exits 3.
+
+## 5. Monthly CA review pack (`scripts/ca_review_pack.py`)
+
+`--period YYYY-MM --gst-dir D --tds-dir D --msme-dir D --recon-dir D` bundles one period's packet outputs into `data/staging_approvals/ca_review_pack_<YYYYMM>/`:
+- `gst/`, `tds_194o/`, `msme/`, `reconciliation/` hold copies of the source files, each with a SHA-256.
+- `manifest.json` lists every file, with `status: PENDING_CA_REVIEW` and `ca_verified: false`.
+- `SHA256SUMS.txt` holds the same hashes in standard format.
+- `CA_SIGN_OFF_CHECKLIST.md` lists the review items, marks any missing section, and has blank sign-off lines. The pack records no sign-off.
+
+Refused (exit 3, nothing written): any source that claims `ca_verified: true`, at any depth. Each source folder must hold one period only. A missing section is reported in the checklist, not hidden.
+
+## 6. Amazon SP-API order ingest (`scripts/sync_amazon_spapi.py`)
+
+Dry-run only. Input is an SP-API Orders payload (fixture or a saved response). It normalises FBA (`AFN`) and merchant-fulfilled (`MFN`, including Easy Ship) lines through the shared ingest, stages a PENDING `ORDER_IMPORT`, and skips Canceled orders.
+
+- **Idempotent across runs:** a line already staged as an `amazon` `ORDER_IMPORT` is skipped (keyed on `AmazonOrderId` and `SellerSKU`). Within one file, duplicates are skipped by `channel_ingest`.
+- **`--live` exits 3** unless `OPALCOM_LIVE_ENABLED=1`, `AMAZON_SP_REFRESH_TOKEN`, `AMAZON_SP_CLIENT_ID` and `AMAZON_SP_CLIENT_SECRET` are present and not placeholders. Even then it is refused, because the field mapping is unverified and no live fetch client exists in this build (O3).
+
+## 7. Holiday-mode payloads for Safe Pause (`scripts/marketplace_holiday_mode.py`, PRD FR-20)
+
+- While Safe Pause is stored, one `HOLIDAY_MODE_SET` payload per channel (amazon, flipkart, meesho, webshop) is staged as PENDING. Each payload says `api_status: NOT_CALLED`. The paused run engine stages these automatically.
+- `--live` and `--apply-approved` always exit 3. Live channel handling-time changes need verified credentials and API schemas (O3, O4). Nothing is sent to a marketplace.
+
 ## Tests and verification
 
 - `python3 -m unittest discover -s scripts/tests -t scripts/tests` includes `test_live_bridge_tools.py` (31 tests). They cover exact probe findings, a GET-only live probe, the refused live path, CSV validation, stage and apply, tamper and stale checks, D9 refusal, unauthorised senders and the live refusal paths.

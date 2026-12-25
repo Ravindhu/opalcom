@@ -413,6 +413,9 @@ def run(argv: list[str]) -> int:
         except safe_pause.SafePauseActive as exc:
             # Paused: no proposal step runs. The digest still goes out so the promoter sees why.
             results = {"safe-pause": {"status": "PAUSED", "reasons": exc.reasons}}
+            import marketplace_holiday_mode  # local import: keeps run_engine's import graph unchanged
+            holiday = marketplace_holiday_mode.stage_for_pause(safe_pause.status(), args.staging_dir or DEFAULT_STAGING_DIR)
+            results["holiday-mode"] = {"status": "OK", "staged": [str(h) for h in holiday]}
             digest = digest_step(args.notify)(results)
             report = {"mode": "full-cycle", "as_of": as_of, "status": "PAUSED", "reasons": exc.reasons,
                       "digest": digest.get("lines", []), "delivery": digest.get("delivery", {})}

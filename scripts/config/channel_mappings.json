@@ -45,5 +45,21 @@
       "state": "Shipping State",
       "pincode": "Shipping Pincode"
     }
+  },
+  "amazon": {
+    "verified": false,
+    "_note": "PROVISIONAL. Field names follow the SP-API Orders and Order Items response shapes as documented (getOrders, getOrderItems). Not verified against a live response. Set verified to true only after a real sandbox response is checked (O3).",
+    "required": {
+      "channel_order_id": "AmazonOrderId",
+      "sku": "SellerSKU",
+      "quantity": "QuantityOrdered",
+      "order_date": "PurchaseDate",
+      "amount": "ItemPrice"
+    },
+    "optional": {
+      "status": "OrderStatus",
+      "state": "ShippingState",
+      "fulfilment": "FulfillmentChannel"
+    }
   }
 }

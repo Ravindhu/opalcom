@@ -254,7 +254,9 @@ class IntegrationTests(unittest.TestCase):
         self.assertEqual(code, re_engine.REFUSED)
         self.assertIn("PAUSED", out)
         self.assertIn("SAFE PAUSE ACTIVE", out)
-        self.assertFalse(self.staging.exists() and any(self.staging.iterdir()), "no proposals while paused")
+        # While paused, only holiday-mode payloads (D10/FR-20) may be staged. No other proposal runs.
+        staged = list(self.staging.glob("*.json")) if self.staging.exists() else []
+        self.assertTrue(all(json.loads(f.read_text(encoding="utf-8"))["action_type"] == "HOLIDAY_MODE_SET" for f in staged))
         self.assertEqual(self.state.read_bytes(), before)
 
     def test_dry_run_does_not_record_a_new_trigger(self):

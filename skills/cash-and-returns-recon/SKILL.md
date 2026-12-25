@@ -99,6 +99,15 @@ in ERPNext.
 
 **Unverified:** Safe-T, SPF and Meesho claim field names (not checked against the seller portals); the warehouse names (placeholders in config); the marketplace claim windows (48 to 72 hours; the fixture dates are synthetic).
 
+## 3. Shared UTR matching (`scripts/utr_match.py`)
+
+Both reconcilers use one matcher, so UTR logic is not duplicated:
+- `index_bank` indexes bank rows by trimmed UTR. Blank UTRs are skipped. Duplicate bank UTRs are reported, never silently merged.
+- `within` checks an amount against a tolerance. Gateway reconciliation (`reconcile_settlements.py`) keeps its documented ₹1.00 rule. Razorpay (`razorpay_bank_recon.py`) uses ₹0.50 from `cash_returns_rules.json`.
+- `match_utrs` gives the three-way split: matched, settlement without bank, and bank without settlement.
+
+The tolerances still differ. Unifying them changes gateway outcomes at the boundary, so it is an owner decision (see plan §4).
+
 ## Tests and verification
 
 - `python3 -m unittest discover -s scripts/tests -t scripts/tests` runs `test_cash_and_returns_recon.py` with the rest of the suite. It covers the split maths, GST rate and split, blocked profile, UTR and penny tolerance, balanced JEs, Payment Entries, the three RTO buckets, every claim gate, stock-entry targets, fixture hygiene and `--live` exit 3.

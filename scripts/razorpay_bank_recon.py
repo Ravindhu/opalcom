@@ -36,6 +36,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from common import DEFAULT_STAGING_DIR, REPO_ROOT, now_ist  # noqa: E402
 from gst_filing_prep import read_csv, write_json  # noqa: E402
+from utr_match import index_bank, match_utrs  # noqa: E402
 
 EXIT_REFUSED = 3
 STATUS = "PENDING"
@@ -164,7 +165,8 @@ def settle_one(settlement: dict, payments: list[dict], bank_by_utr: dict, rules:
 
 def analyse(payments: list[dict], settlements: list[dict], bank_rows: list[dict], rules: dict, provider_state: str | None,
             profile_status: str) -> dict:
-    bank_by_utr = {b["utr"].strip(): b for b in bank_rows if (b.get("credit_inr") or "").strip() not in ("", "0", "0.00")}
+    nonzero = [b for b in bank_rows if (b.get("credit_inr") or "").strip() not in ("", "0", "0.00")]
+    bank_by_utr, bank_dupes = index_bank(nonzero, "utr", "credit_inr")
     settlement_utrs = {s["utr"].strip() for s in settlements}
     by_settlement: dict[str, list[dict]] = {}
     for p in payments:
@@ -199,8 +201,10 @@ def analyse(payments: list[dict], settlements: list[dict], bank_rows: list[dict]
     counts = {"settlements": len(records), "journal_entries_pending": sum(j["status"] == STATUS for j in journals),
               "journal_entries_blocked": sum(j["status"] == "BLOCKED" for j in journals),
               "payment_entries": len(payment_entries), "unmatched_bank_lines": len(unmatched_bank)}
+    utr_view = match_utrs([s["utr"] for s in settlements], bank_by_utr)
     return {"records": records, "journals": journals, "payment_entries": payment_entries,
-            "unmatched_bank_lines": unmatched_bank, "totals": totals, "counts": counts}
+            "unmatched_bank_lines": unmatched_bank, "totals": totals, "counts": counts,
+            "utr_match": utr_view, "duplicate_bank_utrs": bank_dupes}
 
 
 def run(argv: list[str] | None = None) -> int:

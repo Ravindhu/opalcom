@@ -24,13 +24,14 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import gst_filing_prep as gfp  # noqa: E402
+from utr_match import index_bank  # noqa: E402
 from gst_filing_prep import CA_WARNING, STATUS, money, read_csv, validate_period, write_csv, write_json  # noqa: E402
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 FIXTURE_DIR = REPO_ROOT / "scripts" / "tests" / "fixtures" / "gateway"
 STAGING_ROOT = REPO_ROOT / "data" / "staging_approvals"
 INCLUDED = ("captured", "refunded")
-TOL = Decimal("1.00")
+TOL = Decimal("1.00")  # gateway rule (documented above); the matcher takes the tolerance as a parameter
 EXIT_REFUSED = 3
 LIVE_REFUSAL = ("live gateway API pulls and bank writes are not built. This reconciler runs on CSV fixtures or an "
                 "input folder only (use --dry-run).")
@@ -108,7 +109,8 @@ def reconcile(sales: list[dict], settlements: list[dict], bank: list[dict]) -> d
     for s in sales:
         if s["settlement_id"]:
             by_set[s["settlement_id"]] = by_set.get(s["settlement_id"], Decimal("0")) + s["net_inr"]
-    bank_by_utr = {b["utr"].strip(): money(b["credit_inr"]) for b in bank}
+    indexed, bank_dupes = index_bank(bank, "utr", "credit_inr")
+    bank_by_utr = {utr: row["credit_inr"] for utr, row in indexed.items()}
     settlement_utrs = {x["utr"].strip() for x in settlements}
     rows, orphan = [], sorted({s["settlement_id"] for s in sales if s["settlement_id"]}
                               - {x["settlement_id"].strip() for x in settlements})
@@ -139,7 +141,7 @@ def reconcile(sales: list[dict], settlements: list[dict], bank: list[dict]) -> d
             credit = money(b["credit_inr"])
             bank_only.append({"utr": utr, "txn_date": b.get("txn_date", "").strip(), "credit_inr": credit,
                               "status": "REVIEW", "detail": "UNMATCHED_BANK_CREDIT: no settlement statement carries this UTR"})
-    return {"rows": rows, "orphan_settlement_ids": orphan, "bank_only": bank_only}
+    return {"rows": rows, "orphan_settlement_ids": orphan, "bank_only": bank_only, "duplicate_bank_utrs": bank_dupes}
 
 
 def run_gateway(period: str, *, input_dir: Path, output_dir: Path, rules: dict) -> dict:

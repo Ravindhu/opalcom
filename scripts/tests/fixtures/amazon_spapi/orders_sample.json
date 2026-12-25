@@ -1,0 +1,20 @@
+{
+  "_note": "FIXTURE ONLY: synthetic order payload shaped like SP-API getOrders plus getOrderItems. Order IDs and values are invented.",
+  "payload": {
+    "Orders": [
+      {"AmazonOrderId": "FAKE-AMZ-0001", "PurchaseDate": "2026-12-18T10:15:00Z", "OrderStatus": "Shipped",
+       "FulfillmentChannel": "AFN", "ShippingAddress": {"StateOrRegion": "Tamil Nadu"},
+       "OrderItems": [{"SellerSKU": "SKU-A-01", "QuantityOrdered": 2, "ItemPrice": {"CurrencyCode": "INR", "Amount": "998.00"}}]},
+      {"AmazonOrderId": "FAKE-AMZ-0002", "PurchaseDate": "2026-12-18T11:40:00Z", "OrderStatus": "Unshipped",
+       "FulfillmentChannel": "MFN", "ShippingAddress": {"StateOrRegion": "Karnataka"},
+       "OrderItems": [{"SellerSKU": "SKU-B-02", "QuantityOrdered": 1, "ItemPrice": {"CurrencyCode": "INR", "Amount": "899.00"}}]},
+      {"AmazonOrderId": "FAKE-AMZ-0003", "PurchaseDate": "2026-12-19T09:05:00Z", "OrderStatus": "Canceled",
+       "FulfillmentChannel": "MFN", "ShippingAddress": {"StateOrRegion": "Kerala"},
+       "OrderItems": [{"SellerSKU": "SKU-C-03", "QuantityOrdered": 1, "ItemPrice": {"CurrencyCode": "INR", "Amount": "350.00"}}]},
+      {"AmazonOrderId": "FAKE-AMZ-0001", "PurchaseDate": "2026-12-18T10:15:00Z", "OrderStatus": "Shipped",
+       "FulfillmentChannel": "AFN", "ShippingAddress": {"StateOrRegion": "Tamil Nadu"},
+       "OrderItems": [{"SellerSKU": "SKU-A-01", "QuantityOrdered": 2, "ItemPrice": {"CurrencyCode": "INR", "Amount": "998.00"}}]}
+    ],
+    "NextToken": null
+  }
+}
