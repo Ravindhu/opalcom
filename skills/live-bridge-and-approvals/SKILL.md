@@ -108,6 +108,19 @@ Dry-run only. Input is an SP-API Orders payload (fixture or a saved response). I
 - **Status mapping** (`classify`) is UNVERIFIED against a live account. Treat the first live run as a supervised check.
 - **Dry-run (default)** reads fixture responses and writes no state. **`--live`** needs `OPALCOM_LIVE_ENABLED=1`, `SHIPROCKET_EMAIL` and `SHIPROCKET_PASSWORD` (not placeholders). A login failure stages nothing and leaves the state file unchanged. Per-AWB errors are counted by class only. The state file `data/shiprocket_awb_state.json` is git-ignored.
 
+## 10. Full synthetic business simulation (`scripts/simulate_e2e_business.py`)
+
+- **What it does:** generates a seeded, cross-linked synthetic business (Amazon, Flipkart, Meesho, webshop and B2B) and runs the real pipeline end to end: ingest with re-upload dedupe, margin and coupon guards, buy-box and ad checks, warehouse scan-to-seal and wave picks, Shiprocket NDR and RTO, WhatsApp and RTO prep, Razorpay webhooks and bank reconciliation, inventory and D2C, GST, TDS, MSME, the CA review pack, and the CEO digest.
+- **Isolation:** `scripts/` and the tracked `data/rate_cards/` are copied into `<out-dir>/sandbox/`. Every module runs from that copy, so its default staging queue, usage log, safe-pause state and audit log stay inside the run folder. The real `data/staging_approvals/` is never touched.
+- **Zero live calls:** every module runs in dry-run with a scrubbed environment (no `OPALCOM_LIVE_ENABLED`, no credentials). The harness refuses to pass `--live`, `--serve-live`, `--apply`, `--notify` or `--send-digest`.
+- **Run it:**
+  - `python3 scripts/simulate_e2e_business.py --days 7` (default output: `data/simulation_run_<timestamp>/`, git-ignored)
+  - `python3 scripts/simulate_e2e_business.py --days 3 --out-dir <new-empty-folder> --seed 20261225 --as-of 2026-12-25`
+  - `--days` is 1 to 31. The window stays inside one month, because recon and GST are monthly. A window that crosses the month start is clipped and the report says so.
+- **Outputs:** `simulation_report.md` (human-readable: channel results, financials, step table, PENDING approvals by module, guardrails, checks, digest) and `simulation_summary.json` (the same data, machine-readable).
+- **Limits:** fee percentages, shipping and RTO logistics are simulation assumptions, not verified schedules (O4). Some inputs are copied from tracked fixtures, and the report lists them. Contribution excludes ads and overheads. Every tax output stays `ca_verified: false` (D9), and every proposal stays PENDING (D8).
+- **Tests:** `scripts/tests/test_simulate_e2e_business.py` (10 tests) runs a seeded 3-day simulation twice and checks: clean completion, zero live calls, report and summary written, identical results for the same seed, and the tracked repo untouched. The verifier runs a 2-day version in `check_simulation_harness()`.
+
 ## Tests and verification (transports)
 
 - `scripts/tests/test_live_transports.py` (21 tests): Amazon gates, token failure, pagination and read-only GETs; Razorpay HMAC valid, tampered and wrong-secret cases, redelivery, column headers against the reconciler CSVs; Shiprocket classification, gates, read-only calls and transitions; owner confirmations.

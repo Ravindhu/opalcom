@@ -1,6 +1,6 @@
 # Implementation Plan: Gaps, Fixes and Owner Actions
 
-Status: working plan. This round builds on `95390b9` (2026-12-25): 869 unit tests passing, verifier 178 checks (177 pass, 1 warning for the missing `.env`, 0 fail). Owner confirmations for D10 (48-hour digest trigger) and the split UTR tolerances are recorded in `scripts/config/owner_decisions.json`.
+Status: working plan. The live-wiring round is `b1c7926`; the simulation round builds on it (879 unit tests, verifier 179 checks, 178 pass, 1 warning, 0 fail). Earlier round built on `95390b9` (2026-12-25): 869 unit tests passing, verifier 178 checks (177 pass, 1 warning for the missing `.env`, 0 fail). Owner confirmations for D10 (48-hour digest trigger) and the split UTR tolerances are recorded in `scripts/config/owner_decisions.json`.
 
 This plan scopes work to the six MVP modules in `PRD.md` §3.1 and the foundation. Post-MVP items in `PRD.md` §3.2 stay out of scope until the owner moves them in (D1). Every item is dry-run and PENDING under D8. Tax outputs stay `ca_verified: false` under D9.
 
@@ -97,6 +97,8 @@ Every item below is built and gated. Each one refuses live calls until its owner
 - Final gap closure (on `e25319f`): Telegram digest Acknowledge button resets the 48-hour D10 clock (not a resume). Shared UTR matcher used by both reconcilers. Monthly CA review pack with manifest, SHA-256 and checklist, refusing any ca_verified true source. Amazon SP-API dry-run adapter with cross-run idempotency, live refused (exit 3). Holiday-mode payloads staged on pause, live and apply refused. Test file `test_final_gap_closure.py` (28 tests). Also corrected a pause test from the previous round that assumed nothing was staged while paused.
 
 - Cross-run ingest dedupe (on `234a460`): `channel_ingest.staged_keys()` is the single implementation, used by Meesho, Flipkart, webstore and Amazon (`sync_amazon_spapi.py` now calls it). Re-uploading the same export stages nothing new; overlapping files stage only the new orders; REJECTED proposals do not block. Tests in `test_crossrun_dedupe.py` (6 tests). Verifier gained a Meesho and Flipkart double-run check.
+
+- End-to-end simulation harness (`scripts/simulate_e2e_business.py`): seeded, cross-linked synthetic business (Amazon, Flipkart, Meesho, webshop, B2B) run through the real modules in an isolated sandbox with zero live calls. Writes `simulation_report.md` and `simulation_summary.json` into a git-ignored run folder. Tests in `test_simulate_e2e_business.py` (10 tests); verifier runs a 2-day version. Findings during build, all fixed in the harness data rather than the modules: wrong GS1 check digits (the verifier correctly blocked them), wrong RTO condition codes, and bare TDS section numbers instead of the rule sub-codes (194I_LB, 194J_PROF).
 
 Filled in as each fix lands.
 

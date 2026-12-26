@@ -39,3 +39,6 @@ data/safe_pause_state.json.lock
 # Shiprocket AWB tracking state and lock (scripts/shiprocket_awb_sync.py): runtime only, never committed
 data/shiprocket_awb_state.json
 data/shiprocket_awb_state.json.lock
+
+# End-to-end synthetic simulation runs (scripts/simulate_e2e_business.py): generated, never committed
+data/simulation_run_*/

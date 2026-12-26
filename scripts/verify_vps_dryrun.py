@@ -864,6 +864,23 @@ def check_live_transports() -> None:
                "" if not bad else f"not PENDING: {bad}")
 
 
+def check_simulation_harness() -> None:
+    """Fast end-to-end simulation (2 synthetic days) in a temporary folder: completes OK, zero live calls,
+    zero tracked repo changes, every proposal PENDING. Dry-run only; no network call."""
+    import tempfile
+
+    with tempfile.TemporaryDirectory() as tmp:
+        out = Path(tmp) / "run"
+        code, out_text, err = run_cmd([str(SCRIPTS / "simulate_e2e_business.py"), "--days", "2", "--out-dir", str(out)])
+        doc = parse_json(out_text) or {}
+        summary = parse_json((out / "simulation_summary.json").read_text(encoding="utf-8")) if (out / "simulation_summary.json").exists() else {}
+        ok = (code == 0 and doc.get("status") == "OK" and doc.get("live_calls") == 0 and doc.get("real_repo_changes") == 0
+              and summary.get("status") == "OK" and (out / "simulation_report.md").exists()
+              and all(c.get("non_pending", 0) == 0 for c in summary.get("staged_pending_by_action", {}).values()))
+        record("PASS" if ok else "FAIL", "end-to-end simulation (2 days): OK, 0 live calls, 0 tracked-repo changes, all proposals PENDING",
+               "" if ok else f"exit {code}; status {doc.get('status')}; live {doc.get('live_calls')}; repo changes {doc.get('real_repo_changes')}; {(err or '').strip()[-160:]}")
+
+
 def check_final_gap_closure() -> None:
     """Final gap closure: digest acknowledgement staging and live refusal, the CA review pack (bundles, refuses a
     ca_verified true source), the Amazon SP-API adapter (idempotent dry-run, live refused), and holiday-mode payloads
@@ -1390,6 +1407,7 @@ def main(argv: list[str] | None = None) -> int:
     check_final_gap_closure()
     check_crossrun_channel_dedupe()
     check_live_transports()
+    check_simulation_harness()
     check_inspect_fixtures()
     pending = check_dry_runs()
     pending += check_full_cycle()
