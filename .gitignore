@@ -42,3 +42,8 @@ data/shiprocket_awb_state.json.lock
 
 # End-to-end synthetic simulation runs (scripts/simulate_e2e_business.py): generated, never committed
 data/simulation_run_*/
+
+# Razorpay approved-event export (scripts/razorpay_webhook_receiver.py --export-approved): runtime CSVs and receipts, never committed
+data/razorpay_recon_input/
+data/razorpay_export_receipts.json
+data/razorpay_export_receipts.json.lock

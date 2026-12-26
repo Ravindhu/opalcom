@@ -53,6 +53,14 @@ reference is `BLOCKED`.
 **Gate:** D8. The promoter approves each JE and Payment Entry before anything is entered in ERPNext. D9: the CA confirms the
 GST treatment of the gateway fee and the ITC eligibility before any entry is posted.
 
+**Approved event export.** `razorpay_webhook_receiver.py --export-approved [--period YYYY-MM]` writes the input CSVs this
+reconciler reads (`razorpay_payments_<period>.csv`, `razorpay_settlements_<period>.csv`) into `data/razorpay_recon_input/`.
+It reads only records with status `APPROVED` and action `RAZORPAY_EVENT_IMPORT`. PENDING and REJECTED records are never read
+into an export. Each `payment_id` and `settlement_id` is exported once: `data/razorpay_export_receipts.json` keeps the exported
+rows and the source proposals, so a repeat run reports `NOTHING_NEW` and leaves the files unchanged. Rows outside the period
+are counted and skipped. Files are local only. Nothing is posted, and the bank statement is still supplied separately
+(`bank_credits_<period>.csv`).
+
 **Overlap:** `reconcile_settlements.py` checks the webstore gateway CSV in paise. This module adds the Razorpay split, the
 ERPNext entry payloads and the UTR match.
 
@@ -94,6 +102,10 @@ A packet carries: claim ID, claim type, order ID, AWB, return tracking ID, SKU, 
 **Stock Entries.** Every unit gets a Stock Entry (Material Transfer) payload from the returns transit warehouse to its
 destination warehouse, quantity 1, `NOT_SUBMITTED`, status `PENDING`.
 
+**Staging into the approval queue (opt-in).** `rto_claims_prep.py --staging-dir <dir>` also stages one `PENDING` record of
+action `RTO_CLAIM_DRAFTS` holding the claim packets. Without `--staging-dir` only the packet file is written. Nothing is staged
+when no claim is drafted. Each record has a unique file name, so an approved record is never overwritten.
+
 **Gate:** D8. The promoter approves each claim before it is filed on a seller portal, and each transfer before it is entered
 in ERPNext.
 
@@ -110,11 +122,13 @@ The tolerances still differ. Unifying them changes gateway outcomes at the bound
 
 ## Tests and verification
 
+- `scripts/tests/test_round_closures.py` covers the approved-only export (PENDING and REJECTED excluded, header match with the reconciler fixtures, re-run and duplicate-row dedupe, period filter, invalid period) and the opt-in staging of RTO and WhatsApp records (PENDING, never APPROVED, nothing staged without the flag).
 - `python3 -m unittest discover -s scripts/tests -t scripts/tests` runs `test_cash_and_returns_recon.py` with the rest of the suite. It covers the split maths, GST rate and split, blocked profile, UTR and penny tolerance, balanced JEs, Payment Entries, the three RTO buckets, every claim gate, stock-entry targets, fixture hygiene and `--live` exit 3.
 - `python3 scripts/verify_vps_dryrun.py` runs `check_cash_and_returns()`: a PENDING dry-run for each script with fixture counts, the blocked JEs with no gateway profile, no gateway GSTIN in output, and `--live` exit 3 for both.
 
 ## Owner and CA decisions still open
 
+- 194J sub-codes in the TDS and MSME views: `194J_PROF` at 10% (professional) and `194J_FTS` at 2% (technical services), each with a ₹50,000 aggregate threshold. The owner has confirmed this as the standard bifurcation. CA sign-off is still pending under O2. `CA_SIGN_OFF_CHECKLIST.md` is generated per period by `ca_review_pack.py`, and it records no sign-off. `ca_verified` stays `false` until then (D9).
 - ERPNext account and warehouse names (placeholders).
 - The gateway GSTIN in `data/company_profile.json` (`gateway_gstin`), to unblock the GST split.
 - CA sign-off on the GST on gateway fee, ITC eligibility and the B2C clearing posting model (D9).

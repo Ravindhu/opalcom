@@ -1,9 +1,20 @@
 {
-  "_notes": "STRUCTURAL DEFAULTS pending CA sign-off (CLAUDE.md §2D, context.md D9). Rates are decimal strings. 194J 2% sub-case (technical services) is not modelled; CA to confirm.",
+  "_notes": "STRUCTURAL DEFAULTS pending CA sign-off (CLAUDE.md §2D, context.md D9). Rates are decimal strings. 194J is kept as a legacy 10% alias. The sub-codes match tds_sections.json: 194J_PROF 10% (professional) and 194J_FTS 2% (technical services). The split is the owner's standard bifurcation; CA sign-off is pending under O2.",
   "ca_verified": false,
   "tds_rates": {
-    "194C": {"INDIVIDUAL_HUF": "0.01", "OTHER": "0.02"},
-    "194J": {"OTHER": "0.10"}
+    "194C": {
+      "INDIVIDUAL_HUF": "0.01",
+      "OTHER": "0.02"
+    },
+    "194J": {
+      "OTHER": "0.10"
+    },
+    "194J_PROF": {
+      "OTHER": "0.10"
+    },
+    "194J_FTS": {
+      "OTHER": "0.02"
+    }
   },
   "msme_warn_day": 35,
   "msme_priority_day": 40,

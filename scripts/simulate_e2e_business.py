@@ -218,6 +218,7 @@ class Sim:
         self.pause_status = "UNKNOWN"
         self.ai_state: dict = {}
         self.tds_guard: dict = {}
+        self.routing: dict = {}
         self.staging_before: set = set()
 
     # ---------- sandbox ----------
@@ -685,9 +686,11 @@ class Sim:
         self.write_json(ins / "whatsapp" / "ndr_events.json", events)
         code2, wa, _ = self.run_module("shipping", "whatsapp_support_engine", ["--dry-run", "--events", ins / "whatsapp" / "ndr_events.json",
                                                                               "--inbound", ins / "whatsapp" / "inbound_webhook.json",
-                                                                              "--as-of", self.as_of.isoformat(), "--out-root", outs / "whatsapp"])
+                                                                              "--as-of", self.as_of.isoformat(), "--out-root", outs / "whatsapp",
+                                                                              "--staging-dir", stg])
         code3, rto, _ = self.run_module("shipping", "rto_claims_prep", ["--input-dir", ins / "rto", "--as-of", self.as_of.isoformat(),
-                                                                       "--out-root", outs / "rto"])
+                                                                       "--out-root", outs / "rto", "--staging-dir", stg])
+        self.route_ndr_rto(events, wa or {}, rto or {})
         self.record("shipping", "shiprocket_awb_sync, whatsapp_support_engine, rto_claims_prep", "OK",
                     {"awb": awb, "whatsapp": wa, "rto": rto},
                     codes=[code, code2, code3])
@@ -828,6 +831,40 @@ class Sim:
                         "dispatch_orders_for_last_day": self.dispatch_count,
                         "fixture_sourced_inputs": self.fixture_sourced}
 
+    def staged_payload(self, name):
+        """Payload of a staged record in the sandbox approval queue, or None when nothing was staged."""
+        if not name:
+            return None
+        record = json.loads((self.staging / name).read_text(encoding="utf-8"))
+        return record.get("payload") or {}
+
+    def route_ndr_rto(self, events: list, wa: dict, rto: dict):
+        """Assert that NDR events and RTO claims reach their PENDING approval records (D8), with no live call."""
+        ndr_staged = 0
+        for path in self.staging.glob("shiprocket_ndr_*.json"):
+            ndr_staged += len((json.loads(path.read_text(encoding="utf-8")).get("payload") or {}).get("events", []))
+        wa_payload = self.staged_payload(wa.get("staged"))
+        rto_payload = self.staged_payload(rto.get("staged"))
+        wa_drafts = len((wa_payload or {}).get("outbound_templates", []))
+        rto_claims_pending = len((rto_payload or {}).get("claims", []))
+        rto_drafted = int(rto.get("claims_drafted", 0) or 0)
+        self.routing = {
+            "ndr_events_staged_by_shiprocket": ndr_staged,
+            "ndr_events_sent_to_whatsapp_engine": len(events),
+            "whatsapp_pending_record": wa.get("staged"),
+            "whatsapp_outbound_drafts": wa_drafts,
+            "rto_claims_drafted": rto_drafted,
+            "rto_pending_record": rto.get("staged"),
+            "rto_claims_in_pending_record": rto_claims_pending,
+        }
+        self.checks["ndr_events_staged_and_routed"] = ndr_staged == len(events) and (
+            wa_drafts == len(events) if events else wa_payload is None)
+        self.checks["rto_claims_staged_pending"] = rto_claims_pending == rto_drafted and (
+            rto_payload is not None if rto_drafted else rto_payload is None)
+        if not rto_drafted:
+            self.routing["rto_note"] = ("no RTO return in this synthetic window had a marketplace claim path; claim drafting "
+                                        "is covered by the unit tests against the rto_claims_prep fixture")
+
     def write_outputs(self, started: str, finished: str, fingerprint_ok: bool):
         pending = {}
         for path in self.staging.glob("*.json"):
@@ -849,7 +886,7 @@ class Sim:
             "live_calls": 0, "module_calls": len(self.calls), "live_flags_passed": self.live_flags_passed,
             "dataset": self.dataset, "channels": self.financials.get("by_channel", {}), "financials": {k: v for k, v in self.financials.items() if k != "by_channel"},
             "staged_pending_by_action": pending, "guardrails_triggered": self.guardrails,
-            "checks": self.checks, "steps": self.steps,
+            "checks": self.checks, "routing": self.routing, "steps": self.steps,
             "ceo_digest": {"lines": self.digest_lines, "safe_pause": self.pause_status, "ai_spend": self.ai_state},
             "assumptions_and_limits": ["Synthetic data only: fake SKUs, IDs, GSTINs, PANs, UTRs and phone numbers.",
                                        "Some inputs are copied from tracked fixtures; see dataset.fixture_sourced_inputs.",

@@ -197,7 +197,12 @@ def render_summary(period: str, challan: dict, recon: list[dict], rules: dict, d
           "- New Act (from 1 April 2026): confirm the section and payment-code reference printed on each challan.",
           "- 194Q buyer-turnover condition is an assumption in `tds_sections.json`. Confirm the flag.",
           "- Aggregate-threshold mechanics for 194C, 194J and 194I (crossing payment deducted in full): CA to confirm.",
-          "- 194Q interplay with other TDS sections on the same purchase: CA to confirm.", ""]
+          "- 194Q interplay with other TDS sections on the same purchase: CA to confirm.",
+          "- 194J sub-codes: 194J_PROF (professional, 10%) and 194J_FTS (fees for technical services, 2%) are standard "
+          "bifurcation. CA sign-off is pending under O2 before ca_verified can change (D9).",
+          "- Two TDS views, not one figure: this packet totals deductions on PAID payments by period. The MSME payables "
+          "guard (tds_msme_guard) accrues TDS only on UNPAID invoices with a section and reports Section NONE unpaid value "
+          "separately. The two do not add.", ""]
     return "\n".join(L)
 
 

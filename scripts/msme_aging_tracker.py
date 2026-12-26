@@ -153,6 +153,11 @@ def run_tracker(rows: list[dict], as_of: date, rules: dict, output_dir: Path, gu
         cross = guard_cross_check(classified, guard_payload)
         digest["guard_cross_check"] = cross
         digest["guard_disagreements"] = sum(1 for c in cross if c["result"] != "AGREE")
+        # TDS view carried from the guard: accrual on UNPAID coded invoices, not the packet's paid-deduction total.
+        digest["tds_accrual_view"] = {"accrued_tds_estimate": guard_payload.get("accrued_tds_estimate", "0.00"),
+                                      "accrued_by_section": guard_payload.get("accrued_by_section", {}),
+                                      "unpaid_section_none_gross_inr": guard_payload.get("unpaid_section_none_gross_inr", "0.00"),
+                                      "label": guard_payload.get("accrued_view", "")}
     write_json(output_dir / f"msme_digest_{tag}.json", digest)
     return digest
 

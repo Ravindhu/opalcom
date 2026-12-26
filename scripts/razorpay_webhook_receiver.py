@@ -12,14 +12,20 @@ Modes:
   RAZORPAY_WEBHOOK_SECRET is set and not a placeholder. Otherwise it exits 3 before binding. TLS is terminated by the
   reverse proxy on the VPS (O8), not here.
 - --live without --serve-live is refused with exit 3.
+- --export-approved [--period YYYY-MM]: writes razorpay_payments_<period>.csv and razorpay_settlements_<period>.csv into
+  data/razorpay_recon_input/ from APPROVED proposals only. Each id is exported once (receipts in
+  data/razorpay_export_receipts.json). PENDING and REJECTED records are never exported. Local files only.
 """
 from __future__ import annotations
 
 import argparse
+import csv
 import hashlib
 import hmac
+import io
 import json
 import os
+import re
 import sys
 import threading
 from datetime import datetime
@@ -27,7 +33,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from approval_store import PENDING, ApprovalError, live_enabled, stage_pending  # noqa: E402
+from approval_store import (PENDING, ApprovalError, append_audit, atomic_write_text, live_enabled,  # noqa: E402
+                            locked_update_json, stage_pending)
 from common import DEFAULT_STAGING_DIR, IST, REPO_ROOT, load_env  # noqa: E402
 from send_digest import is_placeholder  # noqa: E402
 
@@ -39,6 +46,7 @@ FIXTURE = REPO_ROOT / "scripts" / "tests" / "fixtures" / "recon" / "razorpay_web
 FIXTURE_SECRET = "FAKE_RAZORPAY_WEBHOOK_SECRET_FOR_TESTS"
 MAX_BODY_BYTES = 1_000_000
 PATH = "/razorpay/webhook"
+DEFAULT_PERIOD = "2026-12"
 
 # Column order matches the reconciler inputs (scripts/tests/fixtures/recon/*.csv). Verified by a unit test.
 PAYMENT_COLUMNS = ["payment_id", "settlement_id", "channel", "invoice_ref", "customer_code", "captured_at", "method",
@@ -147,6 +155,102 @@ def handle_delivery(body: bytes, signature: str | None, secret: str, staging_dir
     return 200, {"status": PENDING, "payments": len(payments), "settlements": len(settlements), "proposal": path.name}
 
 
+EXPORT_DIR = REPO_ROOT / "data" / "razorpay_recon_input"
+RECEIPTS_PATH = REPO_ROOT / "data" / "razorpay_export_receipts.json"
+PERIOD_RE = re.compile(r"^\d{4}-(0[1-9]|1[0-2])$")
+EXPORT_STATUS = "APPROVED"
+
+
+def _approved_payloads(staging_dir: Path) -> tuple[list[tuple[str, str, dict]], int]:
+    """(file name, payload hash, payload) for APPROVED RAZORPAY_EVENT_IMPORT records, plus a count of the records skipped
+    for any other status. PENDING and REJECTED records are never read into an export."""
+    approved: list[tuple[str, str, dict]] = []
+    skipped = 0
+    if not staging_dir.exists():
+        return approved, skipped
+    for path in sorted(staging_dir.glob("*.json")):
+        try:
+            record = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        if not isinstance(record, dict) or record.get("action_type") != ACTION_TYPE:
+            continue
+        if record.get("status") != EXPORT_STATUS:
+            skipped += 1
+            continue
+        approved.append((path.name, str(record.get("payload_hash", "")), record.get("payload") or {}))
+    return approved, skipped
+
+
+def _csv_text(columns: list[str], rows: list[dict]) -> str:
+    buf = io.StringIO()
+    writer = csv.DictWriter(buf, fieldnames=columns, extrasaction="ignore", lineterminator="\n")
+    writer.writeheader()
+    writer.writerows(rows)
+    return buf.getvalue()
+
+
+def export_approved(staging_dir: Path, export_dir: Path, period: str, receipts_path: Path,
+                    audit_path: Path | None = None) -> dict:
+    """Write the reconciler's input CSVs from APPROVED proposals only (D8). Each payment_id and settlement_id is exported
+    once: the receipts file keeps the exported rows and the source proposals, so a repeat run adds nothing. Local files
+    only: nothing is posted to ERPNext, the bank or Razorpay."""
+    if not PERIOD_RE.match(period):
+        raise ValueError(f"period must be YYYY-MM, got {period!r}")
+    approved, skipped_status = _approved_payloads(staging_dir)
+    counts = {"added_payments": 0, "added_settlements": 0, "skipped_duplicate": 0, "skipped_out_of_period": 0}
+
+    def mutate(state: dict) -> dict:
+        periods = state.setdefault("periods", {})
+        book = periods.setdefault(period, {"payments": {}, "settlements": {}, "source_files": {}})
+        for name, digest, payload in approved:
+            key = f"{name}:{digest}"
+            if key in book["source_files"]:
+                continue
+            for row in payload.get("payments", []):
+                pid = str(row.get("payment_id", "")).strip()
+                if not pid:
+                    continue
+                if pid in book["payments"]:
+                    counts["skipped_duplicate"] += 1
+                elif not str(row.get("captured_at", "")).startswith(period):
+                    counts["skipped_out_of_period"] += 1
+                else:
+                    book["payments"][pid] = {c: str(row.get(c, "")) for c in PAYMENT_COLUMNS}
+                    counts["added_payments"] += 1
+            for row in payload.get("settlements", []):
+                sid = str(row.get("settlement_id", "")).strip()
+                if not sid:
+                    continue
+                if sid in book["settlements"]:
+                    counts["skipped_duplicate"] += 1
+                elif not str(row.get("settled_on", "")).startswith(period):
+                    counts["skipped_out_of_period"] += 1
+                else:
+                    book["settlements"][sid] = {c: str(row.get(c, "")) for c in SETTLEMENT_COLUMNS}
+                    counts["added_settlements"] += 1
+            book["source_files"][key] = {"exported_at": datetime.now(IST).isoformat()}
+        return {"payments": sorted(book["payments"].values(), key=lambda r: (r["captured_at"], r["payment_id"])),
+                "settlements": sorted(book["settlements"].values(), key=lambda r: (r["settled_on"], r["settlement_id"]))}
+
+    rows = locked_update_json(receipts_path, {}, mutate)
+    export_dir.mkdir(parents=True, exist_ok=True)
+    pay_path = export_dir / f"razorpay_payments_{period}.csv"
+    set_path = export_dir / f"razorpay_settlements_{period}.csv"
+    atomic_write_text(pay_path, _csv_text(PAYMENT_COLUMNS, rows["payments"]))
+    atomic_write_text(set_path, _csv_text(SETTLEMENT_COLUMNS, rows["settlements"]))
+    added = counts["added_payments"] + counts["added_settlements"]
+    result = {"status": "EXPORTED" if added else "NOTHING_NEW", "period": period, "approved_files": len(approved),
+              "skipped_not_approved": skipped_status, **counts,
+              "payments_in_file": len(rows["payments"]), "settlements_in_file": len(rows["settlements"]),
+              "files": [pay_path.name, set_path.name], "output_dir": str(export_dir), "live_effect": "none"}
+    if added:
+        append_audit({"event": "razorpay_export_approved", "period": period,
+                      "added_payments": counts["added_payments"], "added_settlements": counts["added_settlements"]},
+                     audit_path)
+    return result
+
+
 def serve_live(secret: str, staging_dir: Path, host: str, port: int) -> None:  # pragma: no cover - needs a socket
     lock = threading.Lock()
 
@@ -191,10 +295,23 @@ def run(argv: list[str] | None = None, *, env: dict | None = None) -> int:
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=8787)
     parser.add_argument("--live", action="store_true", help="Refused. Use --serve-live.")
+    parser.add_argument("--export-approved", action="store_true",
+                        help="Write the reconciler CSVs from APPROVED RAZORPAY_EVENT_IMPORT proposals only (local files).")
+    parser.add_argument("--period", default=DEFAULT_PERIOD, help="With --export-approved: settlement period YYYY-MM.")
+    parser.add_argument("--export-dir", type=Path, default=EXPORT_DIR)
+    parser.add_argument("--receipts-path", type=Path, default=RECEIPTS_PATH)
     args = parser.parse_args(argv)
     if args.live:
         print(json.dumps({"status": "REFUSED", "reason": "use --serve-live with OPALCOM_LIVE_ENABLED=1 (CLAUDE.md §2A)"}, indent=2))
         return EXIT_REFUSED
+    if args.export_approved:
+        try:
+            result = export_approved(args.staging_dir, args.export_dir, args.period, args.receipts_path)
+        except ValueError as exc:
+            print(json.dumps({"status": "INVALID", "reason": str(exc)}, indent=2))
+            return EXIT_INVALID
+        print(json.dumps(result, indent=2, ensure_ascii=False))
+        return 0
     if env is None:
         load_env(REPO_ROOT / ".env")
         env = dict(os.environ)

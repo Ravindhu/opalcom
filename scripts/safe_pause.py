@@ -33,6 +33,8 @@ from common import REPO_ROOT, now_ist  # noqa: E402
 
 EXIT_INVALID, EXIT_REFUSED = 2, 3
 STATE_PATH = REPO_ROOT / "data" / "safe_pause_state.json"
+OWNER_DECISIONS_PATH = REPO_ROOT / "scripts" / "config" / "owner_decisions.json"
+DIGEST_RULE = "D10_48h_digest_trigger"
 TRIGGER_AI = "AI_SPEND_AT_85_PERCENT"
 TRIGGER_API = "API_FAILURES_3_CONSECUTIVE"
 TRIGGER_BREACH = "MARGIN_OR_D9_BREACH"
@@ -62,6 +64,17 @@ def _state_path(path: Path | None) -> Path:
     return path or STATE_PATH
 
 
+def digest_trigger_enabled(owner_path: Path | None = None) -> bool:
+    """The D10 48-hour digest trigger (CLAUDE.md §2C). It stays on unless the owner's confirmations explicitly set its
+    value to false. A missing or unreadable owner file leaves the rule on: the safe default for a bus-factor rule."""
+    try:
+        cfg = json.loads((owner_path or OWNER_DECISIONS_PATH).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return True
+    entry = (cfg.get("confirmations") or {}).get(DIGEST_RULE) or {}
+    return entry.get("value", True) is not False
+
+
 def _fresh() -> dict:
     return copy.deepcopy(DEFAULT_STATE)
 
@@ -76,11 +89,13 @@ def status(path: Path | None = None) -> dict:
 
 
 def evaluate(signals: dict | None = None, path: Path | None = None, now: datetime | None = None,
-             audit_path: Path | None = None) -> dict:
-    """Apply every active trigger. Returns {'paused', 'fired', 'reasons'}. Idempotent: a trigger fires once per pause."""
+             audit_path: Path | None = None, owner_path: Path | None = None) -> dict:
+    """Apply every active trigger. Returns {'paused', 'fired', 'reasons'}. Idempotent: a trigger fires once per pause.
+    The 48-hour digest trigger is checked against the owner's confirmation (D10) and the stored last_ack_at."""
     signals = signals or {}
     path = _state_path(path)
     now = now or now_ist()
+    digest_rule_on = digest_trigger_enabled(owner_path)
     outcome: dict = {}
 
     def mutate(s: dict) -> dict:
@@ -102,7 +117,7 @@ def evaluate(signals: dict | None = None, path: Path | None = None, now: datetim
         breaches, s["pending_breaches"] = s["pending_breaches"], []
         if breaches:
             fire(TRIGGER_BREACH, "; ".join(str(b)[:120] for b in breaches[:5]))
-        if s["last_ack_at"] and now - datetime.fromisoformat(s["last_ack_at"]) >= ACK_LIMIT:
+        if digest_rule_on and s["last_ack_at"] and now - datetime.fromisoformat(s["last_ack_at"]) >= ACK_LIMIT:
             fire(TRIGGER_UNACK, "no digest acknowledgement for 48 hours (CLAUDE.md 2C)")
         if s["triggers"]:
             s["paused"] = True

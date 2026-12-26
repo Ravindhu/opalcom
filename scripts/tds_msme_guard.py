@@ -46,6 +46,10 @@ HERE = Path(__file__).resolve().parent
 DEFAULT_RULES = HERE / "config" / "tds_msme_rules.json"
 REQUIRED_COLUMNS = ["invoice_no", "invoice_date", "taxable_amount", "gross_amount"]
 # Medium shares the rank with OTHER: flagged for CA review, never auto-prioritised.
+# This guard accrues TDS on UNPAID invoices only. tds_compliance_packet totals PAID deductions by period. The two do not add.
+ACCRUAL_VIEW = ("UNPAID payables with a TDS section only. Deductions on PAID invoices are in "
+                "tds_compliance_packet (by period). Invoices tagged NONE carry no TDS here; their value is in "
+                "unpaid_section_none_gross_inr.")
 CLASS_RANK = {"MSME_43BH": 0, "MEDIUM_CA_REVIEW": 1, "OTHER": 1}
 
 
@@ -88,6 +92,8 @@ def analyse(rows: list[dict[str, str]], as_of: date, rules: dict) -> dict:
     exceptions: list[dict] = []
     deducted: dict[tuple[int, int], dict[str, Decimal]] = {}
     accrued = Decimal("0.00")
+    accrued_by_section: dict[str, Decimal] = {}
+    none_unpaid_gross = Decimal("0.00")
     items: list[dict] = []
 
     for line_no, row in enumerate(rows, start=2):
@@ -119,6 +125,10 @@ def analyse(rows: list[dict[str, str]], as_of: date, rules: dict) -> dict:
                 continue
 
             accrued += tds
+            if section != "NONE":
+                accrued_by_section[section] = accrued_by_section.get(section, Decimal("0.00")) + tds
+            else:
+                none_unpaid_gross += gross
             days = (as_of - ref_date).days
             is_msme = msme_type in ("Micro", "Small", "Medium")
             if msme_type in ("Micro", "Small"):
@@ -182,6 +192,9 @@ def analyse(rows: list[dict[str, str]], as_of: date, rules: dict) -> dict:
         "items": items,
         "challans": challans,
         "accrued_tds_estimate": str(accrued),
+        "accrued_by_section": {s: str(v) for s, v in sorted(accrued_by_section.items())},
+        "unpaid_section_none_gross_inr": str(none_unpaid_gross),
+        "accrued_view": ACCRUAL_VIEW,
         "total_payable_unpaid": str(total_payable),
         "exceptions": exceptions,
     }
@@ -221,6 +234,9 @@ def run(argv: list[str]) -> int:
         "rows_read": len(rows),
         "unpaid_items": len(result["items"]),
         "accrued_tds_estimate": result["accrued_tds_estimate"],
+        "accrued_by_section": result["accrued_by_section"],
+        "unpaid_section_none_gross_inr": result["unpaid_section_none_gross_inr"],
+        "accrued_view": result["accrued_view"],
         "total_payable_unpaid": result["total_payable_unpaid"],
         "challans": result["challans"],
         "exceptions": result["exceptions"],

@@ -20,6 +20,7 @@ Dry-run only. Nothing is uploaded, filed on a marketplace, or moved in ERPNext. 
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import re
 import sys
@@ -28,6 +29,7 @@ from decimal import ROUND_HALF_UP, Decimal
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from approval_store import stage_pending  # noqa: E402
 from common import DEFAULT_STAGING_DIR, IST, REPO_ROOT, now_ist  # noqa: E402
 from gst_filing_prep import read_csv, write_json  # noqa: E402
 
@@ -149,6 +151,8 @@ def run(argv: list[str] | None = None) -> int:
     parser.add_argument("--input-dir", type=Path, default=FIXTURE_DIR)
     parser.add_argument("--as-of", default=None)
     parser.add_argument("--out-root", type=Path, default=STAGING_ROOT)
+    parser.add_argument("--staging-dir", type=Path, default=None,
+                        help="Optional approval queue: also stage the claim drafts as one PENDING RTO_CLAIM_DRAFTS record (D8).")
     args = parser.parse_args(argv)
     if args.live:
         print(json.dumps({"status": "REFUSED", "reason": LIVE_REFUSAL}, indent=2))
@@ -167,8 +171,14 @@ def run(argv: list[str] | None = None) -> int:
     args.out_root.mkdir(parents=True, exist_ok=True)
     path = args.out_root / f"rto_claims_{as_of:%Y%m%d}.json"
     write_json(path, packet)
+    staged = None
+    if args.staging_dir is not None and result["claims"]:
+        body = json.dumps(packet, sort_keys=True, default=str).encode("utf-8")
+        stamp = now_ist().strftime("%Y%m%d-%H%M%S-%f")
+        staged = stage_pending(args.staging_dir, f"rto_claims_{stamp}_{hashlib.sha256(body).hexdigest()[:12]}.json",
+                               "RTO_CLAIM_DRAFTS", packet).name
     print(json.dumps({"status": STATUS, "packet": str(path), "bucket_counts": result["counts"],
-                      "claims_drafted": len(result["claims"])}, indent=2))
+                      "claims_drafted": len(result["claims"]), "staged": staged}, indent=2))
     return 0
 
 

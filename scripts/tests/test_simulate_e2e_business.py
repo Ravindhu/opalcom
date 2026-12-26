@@ -16,6 +16,10 @@ def run_sim(out_dir: Path) -> subprocess.CompletedProcess:
                           capture_output=True, text=True, encoding="utf-8", timeout=900)
 
 
+def git_status() -> str:
+    return subprocess.run(["git", "status", "--porcelain"], cwd=REPO, capture_output=True, text=True, encoding="utf-8").stdout
+
+
 class SimulationTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -23,8 +27,10 @@ class SimulationTests(unittest.TestCase):
         root = Path(cls._tmp.name)
         cls.first_dir = root / "run_a"
         cls.second_dir = root / "run_b"
+        cls.status_before = git_status()
         cls.first = run_sim(cls.first_dir)
         cls.second = run_sim(cls.second_dir)
+        cls.status_after = git_status()
         cls.summary = json.loads((cls.first_dir / "simulation_summary.json").read_text(encoding="utf-8")) if cls.first_dir.exists() else {}
 
     @classmethod
@@ -74,10 +80,10 @@ class SimulationTests(unittest.TestCase):
 
     def test_tracked_repo_state_is_untouched(self):
         self.assertTrue(self.summary["checks"]["real_repo_untouched"])
-        # Runs go to temporary folders here, so nothing from them may appear in the repository status.
-        status = subprocess.run(["git", "status", "--porcelain"], cwd=REPO, capture_output=True, text=True, encoding="utf-8")
-        self.assertNotIn("simulation_run", status.stdout)
-        self.assertNotIn("simulate_e2e", "".join(l for l in status.stdout.splitlines() if l.startswith(" M")))
+        # The runs must not change the repository. Compare git status before and after the runs, so uncommitted edits to
+        # the harness itself do not count as a run side effect.
+        self.assertEqual(self.status_before, self.status_after)
+        self.assertNotIn("simulation_run", self.status_after)
 
     def test_run_folders_are_gitignored(self):
         probe = REPO / "data" / "simulation_run_20990101_000000" / "simulation_report.md"
